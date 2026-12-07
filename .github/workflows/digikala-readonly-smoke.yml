@@ -97,6 +97,7 @@ jobs:
 
           search_url = BASE + "/v1/search/?" + urllib.parse.urlencode({"q": query})
           print(f"QUERY={query!r}")
+          print(f"REQUEST_URL={search_url}")
           try:
               status, payload = get_json(search_url)
               print(f"SEARCH_HTTP_STATUS={status}")
@@ -139,8 +140,15 @@ jobs:
           except urllib.error.HTTPError as exc:
               print(f"DIGIKALA_HTTP_ERROR={exc.code} reason={exc.reason}")
               if 300 <= exc.code < 400:
-                  print(f"DIGIKALA_REDIRECT_LOCATION={exc.headers.get('Location', '<missing>')}")
-                  print("RESULT=Redirect captured without following it; inspect target before changing endpoint behavior.")
+                  location = exc.headers.get("Location", "<missing>")
+                  print(f"DIGIKALA_REDIRECT_LOCATION={location}")
+                  print(f"DIGIKALA_REDIRECT_MATCHES_REQUEST={str(location == search_url).lower()}")
+                  for header in ("Server", "Via", "X-Cache", "CF-Ray", "X-Request-ID", "Date", "Cache-Control"):
+                      value = exc.headers.get(header)
+                      if value is not None:
+                          safe_name = header.upper().replace("-", "_")
+                          print(f"DIGIKALA_RESPONSE_{safe_name}={value[:300]}")
+                  print("RESULT=Redirect captured without following it; compare request URL, Location, and response headers.")
               raise
           except Exception as exc:
               print(f"DIGIKALA_TEST_ERROR={type(exc).__name__}: {exc}")
