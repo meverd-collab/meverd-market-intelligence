@@ -16,7 +16,7 @@ Current source scope: **Torob, Digikala, and Basalam**. Divar is excluded.
 ### Torob
 Uses the public product search endpoint `/v4/base-product/search/`. One bounded GET request returns up to five search cards. Product key, title, source URL, image, and raw price are preserved.
 
-Torob search-card price currency and sale unit are not independently confirmed by the endpoint contract used here. The adapter therefore does not normalize the raw number into a price quote. Seller-offer collection is a separate future stage.
+Torob search-card price currency and sale unit are not independently confirmed by the endpoint contract used here. The adapter therefore does not normalize the raw number into a price quote. Seller-offer collection is implemented as a bounded one-product-page adapter; live validation is pending. Seller prices retain unknown currency/unit until independently verified.
 
 ### Digikala and Basalam
 Use NestAPI public JSON search endpoints:
@@ -45,4 +45,4 @@ Requires Python 3.11 or newer.
 ## Governance
 All collection is read-only. Production collection and scheduled execution remain disabled. Every workflow run and merge requires explicit user approval.
 
-See PROJECT_STATE.md, docs/ARCHITECTURE.md, docs/MARKETPLACE_ADAPTERS.md, and docs/DATA_QUALITY.md.
+Cross-source match suggestions are available through the conservative pair matcher; records are never auto-merged and price comparison requires matching verified currency. See PROJECT_STATE.md, docs/ARCHITECTURE.md, docs/MARKETPLACE_ADAPTERS.md, docs/CROSS_SOURCE_MATCHING.md, and docs/DATA_QUALITY.md.
