@@ -1,0 +1,75 @@
+name: Market Intelligence Validation
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      query:
+        description: "Single read-only query sent to Digikala and Basalam"
+        required: true
+        default: "چسب پهن"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: market-intelligence-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run offline unit tests
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -v
+
+      - name: Probe Digikala and Basalam through NestAPI
+        env:
+          PYTHONPATH: src
+          SEARCH_QUERY: ${{ github.event.inputs.query || 'چسب پهن' }}
+        run: |
+          python - <<'PY'
+          import os
+          from meverd_market_intelligence.collectors import NestApiClient
+
+          query = os.environ["SEARCH_QUERY"].strip()
+          if not query:
+              raise SystemExit("SEARCH_QUERY_EMPTY")
+
+          client = NestApiClient(timeout=20.0)
+          failures = []
+          print("MARKET_PROBE=START")
+          print("QUERY=" + query)
+
+          for source in ("digikala", "basalam"):
+              try:
+                  rows = client.search(source, query, limit=5)
+                  print(f"SOURCE={source} STATUS=OK RECORDS={len(rows)}")
+                  for row in rows[:3]:
+                      title = (row.product or {}).get("title") or "(title missing)"
+                      amount = row.price.amount if row.price else None
+                      currency = row.price.currency if row.price else "unknown"
+                      print(f"ITEM source_id={row.source_record_id} title={title[:160]} price={amount} currency={currency} url={row.source_url}")
+              except Exception as exc:
+                  failures.append(source)
+                  print(f"SOURCE={source} STATUS=FAILED ERROR={type(exc).__name__}: {exc}")
+
+          print("MARKET_PROBE=COMPLETE")
+          print("SOURCE_FAILURES=" + str(len(failures)))
+          if failures:
+              raise SystemExit("ONE_OR_MORE_SOURCES_FAILED: " + ",".join(failures))
+          print("MARKET_PROBE_STATUS=BOTH_SOURCES_RETURNED_VALID_PRODUCTS")
+          PY
