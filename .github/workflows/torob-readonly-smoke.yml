@@ -17,11 +17,11 @@ concurrency:
 
 jobs:
   torob-smoke:
-    name: One bounded Torob API check
+    name: Bounded Torob product-to-seller consistency check
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Search Torob and optionally inspect first product sellers
+      - name: Search up to three products and inspect seller consistency
         env:
           TOROB_QUERY: ${{ inputs.query }}
         run: |
@@ -49,27 +49,47 @@ jobs:
           search_url = f"{base}/search/?{params}"
           print(f"SEARCH query={query!r} limit=5")
           try:
-              status, payload = get_json(search_url)
-              print(f"SEARCH_HTTP_STATUS={status}")
-              print("SEARCH_RESPONSE_BEGIN")
-              print(json.dumps(payload, ensure_ascii=False, indent=2)[:12000])
-              print("SEARCH_RESPONSE_END")
-
+              search_status, payload = get_json(search_url)
+              print(f"SEARCH_HTTP_STATUS={search_status}")
               results = payload.get("results", []) if isinstance(payload, dict) else []
-              first_product = results[0] if results else {}
-              prk = first_product.get("random_key") or first_product.get("prk")
+              print(f"SEARCH_RESULTS_COUNT={len(results)}")
 
-              if prk:
-                  print(f"PRODUCT_ID_FOUND={prk}")
-              if not prk:
-                  print("SELLERS_SKIPPED=no prk field found in first five search results")
-              else:
-                  sellers_url = f"{base}/sellers/?{urllib.parse.urlencode({'prk': prk})}"
+              if not results:
+                  print("NO_SEARCH_RESULTS")
+                  raise SystemExit(0)
+
+              checked = 0
+              for index, product in enumerate(results[:3], start=1):
+                  product_key = product.get("random_key") or product.get("prk")
+                  title = product.get("name1") or product.get("name2") or ""
+                  print(f"\\nPRODUCT_{index}_TITLE={title}")
+                  print(f"PRODUCT_{index}_KEY={product_key}")
+                  print(f"PRODUCT_{index}_SEARCH_PRICE={product.get('price_text', '')}")
+                  print(f"PRODUCT_{index}_SHOP_COUNT={product.get('shop_text', '')}")
+
+                  if not product_key:
+                      print(f"PRODUCT_{index}_SELLERS_SKIPPED=no_product_key")
+                      continue
+
+                  sellers_url = f"{base}/sellers/?{urllib.parse.urlencode({'prk': product_key})}"
                   sellers_status, sellers_payload = get_json(sellers_url)
-                  print(f"SELLERS_HTTP_STATUS={sellers_status}")
-                  print("SELLERS_RESPONSE_BEGIN")
-                  print(json.dumps(sellers_payload, ensure_ascii=False, indent=2)[:12000])
-                  print("SELLERS_RESPONSE_END")
+                  seller_rows = sellers_payload.get("results", []) if isinstance(sellers_payload, dict) else []
+                  print(f"PRODUCT_{index}_SELLERS_HTTP_STATUS={sellers_status}")
+                  print(f"PRODUCT_{index}_SELLER_ROWS={len(seller_rows)}")
+
+                  for seller_index, seller in enumerate(seller_rows[:5], start=1):
+                      seller_title = seller.get("name1") or seller.get("name2") or ""
+                      print(
+                          f"PRODUCT_{index}_SELLER_{seller_index}="
+                          f"title:{seller_title!r}; "
+                          f"shop:{seller.get('shop_name', '')!r}; "
+                          f"price:{seller.get('price_text', '')!r}; "
+                          f"available:{seller.get('availability', '')!r}"
+                      )
+                  checked += 1
+
+              print(f"PRODUCT_SELLER_LOOKUPS_COMPLETED={checked}")
+              print("NOTE=Seller title differences are surfaced for review; no automatic equivalence is assumed.")
           except urllib.error.HTTPError as exc:
               print(f"TOROB_HTTP_ERROR={exc.code} reason={exc.reason}")
               raise
