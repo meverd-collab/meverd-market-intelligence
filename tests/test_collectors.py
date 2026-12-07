@@ -1,0 +1,83 @@
+from datetime import datetime, timezone
+import unittest
+
+from meverd_market_intelligence.collectors.nestapi import (
+    ENDPOINTS,
+    NestApiClient,
+    SourceRequestError,
+    parse_basalam,
+    parse_digikala,
+)
+from meverd_market_intelligence.models import EvidenceType, Source
+
+
+OBSERVED_AT = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+
+
+class NestApiAdapterTests(unittest.TestCase):
+    def test_only_digikala_and_basalam_are_configured(self):
+        self.assertEqual(set(ENDPOINTS), {"digikala", "basalam"})
+        with self.assertRaises(ValueError):
+            NestApiClient().search("divar", "چسب")
+
+    def test_digikala_mapping(self):
+        payload = {
+            "success": True,
+            "data": [{
+                "id": 22068026,
+                "title_fa": "چسب پهن نمونه",
+                "image": "https://images.example/item.jpg",
+                "is_available": True,
+                "price": {"toman": 450000, "rial": 4500000, "formatted": "۴۵۰٬۰۰۰ تومان"},
+                "seller": {"title": "فروشنده نمونه", "rating": 83},
+                "url": "https://www.digikala.com/product/dkp-22068026/",
+            }],
+        }
+        rows = parse_digikala(payload, observed_at=OBSERVED_AT)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row.source, Source.DIGIKALA)
+        self.assertEqual(row.product["title"], "چسب پهن نمونه")
+        self.assertEqual(row.price.amount, 450000)
+        self.assertEqual(row.price.currency, "IRT")
+        self.assertEqual(row.evidence_type, EvidenceType.ASKING_PRICE)
+        self.assertEqual(row.availability, "available")
+        self.assertEqual(row.source_record_id, "22068026")
+
+    def test_basalam_mapping_and_unknown_currency(self):
+        payload = {
+            "success": True,
+            "data": {"products": [{
+                "id": 3124274,
+                "title": "چسب پهن ۵ سانتی",
+                "price": 215000,
+                "price_formatted": "۲۱۵٬۰۰۰ تومان",
+                "is_available": True,
+                "vendor": {"id": 169086, "name": "فروشنده", "city": "تبریز"},
+            }]},
+        }
+        rows = parse_basalam(payload, observed_at=OBSERVED_AT)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row.source, Source.BASALAM)
+        self.assertEqual(row.price.amount, 215000)
+        self.assertEqual(row.price.currency, "IRT")
+        self.assertEqual(row.seller["city"], "تبریز")
+        self.assertIsNone(row.source_url)
+        self.assertIn("missing_source_url", row.quality.issues)
+
+    def test_non_success_envelope_is_rejected(self):
+        with self.assertRaises(SourceRequestError):
+            parse_digikala({"success": False, "error": {"code": "FORBIDDEN"}})
+
+    def test_invalid_basalam_shape_is_rejected(self):
+        with self.assertRaises(SourceRequestError):
+            parse_basalam({"success": True, "data": []})
+
+    def test_naive_observation_time_is_rejected(self):
+        with self.assertRaises(ValueError):
+            parse_digikala({"success": True, "data": []}, observed_at=datetime(2026, 12, 7))
+
+
+if __name__ == "__main__":
+    unittest.main()
