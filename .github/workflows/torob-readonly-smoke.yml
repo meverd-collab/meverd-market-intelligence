@@ -1,0 +1,90 @@
+name: Torob Read-Only Smoke Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: "Single Torob search query"
+        required: true
+        default: "چسب پهن"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: torob-readonly-smoke
+  cancel-in-progress: false
+
+jobs:
+  torob-smoke:
+    name: One bounded Torob API check
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Search Torob and optionally inspect first product sellers
+        env:
+          TOROB_QUERY: ${{ inputs.query }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.parse
+          import urllib.request
+          import urllib.error
+
+          base = "https://api.torob.com/v4/base-product"
+          query = os.environ.get("TOROB_QUERY", "چسب پهن")
+          headers = {
+              "User-Agent": "Mozilla/5.0 (compatible; MEVERD-readonly-test/1.0)",
+              "Accept": "application/json",
+          }
+
+          def get_json(url):
+              request = urllib.request.Request(url, headers=headers, method="GET")
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  raw = response.read(500_000)
+                  return response.status, json.loads(raw.decode("utf-8"))
+
+          params = urllib.parse.urlencode({"q": query, "page": 0, "size": 5})
+          search_url = f"{base}/search/?{params}"
+          print(f"SEARCH query={query!r} limit=5")
+          try:
+              status, payload = get_json(search_url)
+              print(f"SEARCH_HTTP_STATUS={status}")
+              print("SEARCH_RESPONSE_BEGIN")
+              print(json.dumps(payload, ensure_ascii=False, indent=2)[:12000])
+              print("SEARCH_RESPONSE_END")
+
+              def find_prk(obj):
+                  if isinstance(obj, dict):
+                      value = obj.get("prk")
+                      if value:
+                          return value
+                      for child in obj.values():
+                          found = find_prk(child)
+                          if found:
+                              return found
+                  elif isinstance(obj, list):
+                      for child in obj[:5]:
+                          found = find_prk(child)
+                          if found:
+                              return found
+                  return None
+
+              prk = find_prk(payload)
+              if not prk:
+                  print("SELLERS_SKIPPED=no prk field found in first five search results")
+              else:
+                  sellers_url = f"{base}/sellers/?{urllib.parse.urlencode({'prk': prk})}"
+                  sellers_status, sellers_payload = get_json(sellers_url)
+                  print(f"SELLERS_HTTP_STATUS={sellers_status}")
+                  print("SELLERS_RESPONSE_BEGIN")
+                  print(json.dumps(sellers_payload, ensure_ascii=False, indent=2)[:12000])
+                  print("SELLERS_RESPONSE_END")
+          except urllib.error.HTTPError as exc:
+              print(f"TOROB_HTTP_ERROR={exc.code} reason={exc.reason}")
+              raise
+          except Exception as exc:
+              print(f"TOROB_TEST_ERROR={type(exc).__name__}: {exc}")
+              raise
+          PY
