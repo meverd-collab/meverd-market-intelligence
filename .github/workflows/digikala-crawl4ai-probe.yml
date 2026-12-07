@@ -1,0 +1,190 @@
+name: Digikala Crawl4AI Read-only Probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: "One public Digikala search query"
+        required: true
+        default: "چسب پهن"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: digikala-crawl4ai-probe
+  cancel-in-progress: false
+
+jobs:
+  crawl-one-search-page:
+    name: Crawl one public search page with Crawl4AI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install pinned Crawl4AI and Chromium
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-cache-dir "crawl4ai==0.9.6"
+          crawl4ai-setup
+
+      - name: Crawl one public search page (read-only)
+        env:
+          DIGIKALA_QUERY: ${{ inputs.query }}
+        run: |
+          python - <<'PY'
+          import asyncio
+          import json
+          import os
+          import re
+          from urllib.parse import urlencode, urljoin, urlparse
+
+          from bs4 import BeautifulSoup
+          from crawl4ai import (
+              AsyncWebCrawler,
+              BrowserConfig,
+              CacheMode,
+              CrawlerRunConfig,
+          )
+
+          ORIGIN = "https://www.digikala.com"
+          MAX_PRODUCTS_TO_REPORT = 5
+          MAX_HTML_CHARS_TO_PARSE = 2_000_000
+          USER_AGENT = "MEVERD-Crawl4AI-Probe/0.1"
+
+          query = os.environ.get("DIGIKALA_QUERY", "چسب پهن").strip()
+          if not query or len(query) > 120:
+              raise SystemExit("Invalid query: must contain 1..120 characters")
+
+          search_url = ORIGIN + "/search/?" + urlencode({"q": query})
+          print(f"SEARCH_URL={search_url}")
+          print("CRAWL_ENGINE=Crawl4AI")
+          print("CRAWL4AI_VERSION=0.9.6")
+          print("NAVIGATION_TARGETS=1")
+          print("MAX_REPORTED_PRODUCTS=5")
+          print("ROBOTS_TXT_CHECK=true")
+          print("HEADLESS_CHROMIUM=true")
+          print("LLM_OR_EXTERNAL_MODEL=false")
+          print("COOKIES_OR_AUTH=false")
+          print("PROXY_OR_BYPASS=false")
+          print("STEALTH_OR_ANTI_BOT_OPTIONS=false")
+          print("PERSISTENCE=false")
+          print("READ_ONLY=true")
+
+          async def main():
+              browser_config = BrowserConfig(
+                  browser_type="chromium",
+                  headless=True,
+                  viewport_width=1280,
+                  viewport_height=900,
+                  verbose=False,
+              )
+              run_config = CrawlerRunConfig(
+                  cache_mode=CacheMode.BYPASS,
+                  check_robots_txt=True,
+                  user_agent=USER_AGENT,
+                  wait_until="domcontentloaded",
+                  page_timeout=45_000,
+                  delay_before_return_html=5.0,
+                  word_count_threshold=1,
+                  excluded_tags=["script", "style", "svg"],
+                  verbose=False,
+              )
+
+              async with AsyncWebCrawler(config=browser_config) as crawler:
+                  result = await crawler.arun(search_url, config=run_config)
+
+              print(f"CRAWL_SUCCESS={bool(getattr(result, 'success', False))}")
+              print(f"HTTP_STATUS={getattr(result, 'status_code', 'unknown')}")
+              print(f"FINAL_URL={getattr(result, 'url', search_url)}")
+              print(f"ERROR_MESSAGE={(getattr(result, 'error_message', '') or '')[:500]}")
+
+              if not getattr(result, "success", False):
+                  print("RESULT=CRAWL_FAILED_OR_ROBOTS_BLOCKED")
+                  return
+
+              html = getattr(result, "cleaned_html", None) or getattr(result, "html", None) or ""
+              markdown = getattr(result, "markdown", None) or ""
+              print(f"CLEANED_HTML_CHARS={len(html)}")
+              print(f"MARKDOWN_CHARS={len(markdown)}")
+
+              if len(html) > MAX_HTML_CHARS_TO_PARSE:
+                  print("RESULT=HTML_PARSE_LIMIT_EXCEEDED")
+                  return
+
+              soup = BeautifulSoup(html, "html.parser")
+              page_title = soup.title.get_text(" ", strip=True) if soup.title else ""
+              print(f"PAGE_TITLE={page_title[:200]}")
+              anchors = soup.find_all("a", href=True)
+              product_candidates = []
+              seen = set()
+
+              for anchor in anchors:
+                  href = urljoin(ORIGIN, anchor.get("href", ""))
+                  parsed = urlparse(href)
+                  if parsed.netloc not in ("www.digikala.com", "digikala.com"):
+                      continue
+                  if not parsed.path.startswith("/product/"):
+                      continue
+                  canonical = parsed.scheme + "://" + parsed.netloc + parsed.path
+                  if canonical in seen:
+                      continue
+                  seen.add(canonical)
+
+                  node = anchor
+                  for _ in range(5):
+                      if not getattr(node, "parent", None):
+                          break
+                      node = node.parent
+                      text = node.get_text(" ", strip=True)
+                      if len(text) >= 30:
+                          break
+
+                  card_text = " ".join(node.get_text(" ", strip=True).split())
+                  title = " ".join(anchor.get_text(" ", strip=True).split())
+                  if not title:
+                      heading = node.find(["h2", "h3", "h4"])
+                      if heading:
+                          title = " ".join(heading.get_text(" ", strip=True).split())
+                  if not title:
+                      image = anchor.find("img")
+                      if image:
+                          title = (image.get("alt") or "").strip()
+
+                  product_id_match = re.search(r"dkp[-/](\d+)", parsed.path, re.IGNORECASE)
+                  price_mentions = re.findall(
+                      r"[0-9۰-۹٠-٩][0-9۰-۹٠-٩٬,.]*\s*(?:تومان|ریال)",
+                      card_text,
+                  )
+                  product_candidates.append({
+                      "title": title[:180],
+                      "product_id": product_id_match.group(1) if product_id_match else None,
+                      "url": canonical,
+                      "price_mentions": list(dict.fromkeys(price_mentions))[:3],
+                      "card_text_sample": card_text[:260],
+                  })
+
+                  if len(product_candidates) >= MAX_PRODUCTS_TO_REPORT:
+                      break
+
+              print(f"PRODUCT_LINK_COUNT={len(seen)}")
+              print(f"PRODUCT_CANDIDATES_REPORTED={len(product_candidates)}")
+              print("PRODUCT_CANDIDATES_BEGIN")
+              print(json.dumps(product_candidates, ensure_ascii=False, indent=2))
+              print("PRODUCT_CANDIDATES_END")
+
+              priced = sum(1 for item in product_candidates if item["price_mentions"])
+              if not product_candidates:
+                  print("RESULT=PAGE_LOADED_BUT_NO_PRODUCT_LINKS_FOUND")
+              elif priced == 0:
+                  print("RESULT=PRODUCT_LINKS_FOUND_BUT_PRICE_NOT_CONFIRMED")
+              else:
+                  print("RESULT=PRODUCT_CANDIDATES_FOUND_REQUIRES_MANUAL_VALIDATION")
+
+          asyncio.run(main())
+          PY
