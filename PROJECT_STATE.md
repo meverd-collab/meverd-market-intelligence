@@ -39,13 +39,14 @@ Phase 1 — core engine and canonical data contract implemented in source; await
 - Deterministic provenance, freshness, and evidence-consistency checks added.
 - Local setup and test instructions documented.
 - Unit-test source code expanded; not executed.
-- Divar official Kenar Finder API route and SEARCH_POST permission identified from the Divar-maintained Python SDK.
-- Divar access review documented; credential and exact request-model inspection remain prerequisites.
+- Divar official Kenar Finder API route, X-API-Key authentication, and SEARCH_POST permission identified from the Divar-maintained Python SDK.
+- Divar Finder request model inspected; documented fields are category, city, districts, and structured query filters. No free-text keyword field is documented.
+- Divar access review added, including the general-merchandise search limitation.
 
 ## In progress
 - User review of Phase 1 implementation.
 - Authorized local or CI test run (not yet approved).
-- Divar: official Kenar API credential prerequisite and request-schema validation.
+- Divar: obtain an authorized Kenar API key and confirm category coverage for the intended product-search use case.
 - Digikala: bounded manual-only read-only probe prepared; redirect loop observed at DigiCDN Edge. No production collector enabled.
 - Confirm permitted collection methods for remaining marketplaces before building adapters.
 
@@ -61,4 +62,4 @@ Phase 1 — core engine and canonical data contract implemented in source; await
 No Divar workflow has been created or run. No Divar API request has been made by this project. All collectors remain disabled; global stop switch remains enabled.
 
 ## Next decision gate
-Obtain a Divar Kenar API key with only SEARCH_POST permission through the official developer panel, inspect the exact FinderSearchPostsV2Request model, then prepare a bounded manual-only probe for separate user review and run approval.
+Create a Divar Kenar application and API key with only SEARCH_POST permission, store the key as a repository secret (never in source/chat), and confirm whether the authorized Finder API supports the categories MEVERD needs. Only then prepare a bounded manual-only probe for separate review and explicit run approval.
