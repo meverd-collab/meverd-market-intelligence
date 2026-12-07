@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from datetime import datetime, timezone
 from typing import Any
@@ -173,6 +174,7 @@ def parse_torob_sellers(
         numeric_price = (
             raw_price if isinstance(raw_price, (int, float))
             and not isinstance(raw_price, bool)
+            and math.isfinite(float(raw_price))
             and float(raw_price) >= 0 else None
         )
         shop_id = row.get("shop_id")
