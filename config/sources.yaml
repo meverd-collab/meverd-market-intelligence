@@ -3,51 +3,45 @@ version: 1
 sources:
   - id: torob
     display_name: Torob
-    status: pending_access_review
-    access_method: unverified
+    status: existing_adapter_requires_separate_review
+    access_method: existing_read_only_torob_endpoints
     allowed_scope: public product/search observations only, subject to current source rules
     collector_enabled: false
     notes:
-      - Verify current terms, robots guidance, endpoint behavior, and rate limits before implementation.
+      - Preserve the existing Torob implementation separately.
       - Search results and seller counts are not verified sales.
-
-  - id: divar
-    display_name: Divar
-    status: pending_access_review
-    access_method: unverified
-    allowed_scope: public classified observations only, subject to current source rules
-    collector_enabled: false
-    notes:
-      - Verify current terms and permitted access method before implementation.
-      - Classified listings are not verified sales or proof of demand.
 
   - id: digikala
     display_name: Digikala
-    status: candidate_interface_probe_pending
-    access_method: candidate_public_json_endpoints_unverified
-    allowed_scope: public product/listing observations only, subject to current source rules
+    status: nestapi_probe_verified_adapter_implemented
+    access_method: nestapi_public_json_search_endpoint
+    allowed_scope: bounded public product search observations only, subject to source and provider terms
     collector_enabled: false
     notes:
-      - Candidate routes are documented in docs/DIGIKALA_ACCESS_REVIEW.md; they are not yet confirmed as supported or permitted for ongoing/commercial collection.
-      - The bounded manual probe is not a production collector.
-      - Displayed prices are asking prices unless transaction evidence exists.
+      - NestAPI returned HTTP 200 and product JSON for the approved test query.
+      - Adapter maps source records into the canonical observation contract.
+      - Commercial reuse, long-term availability, and service limits remain unverified.
+      - Displayed prices are asking prices, not verified transaction prices.
 
   - id: basalam
     display_name: Basalam
-    status: pending_access_review
-    access_method: unverified
-    allowed_scope: public product/listing observations only, subject to current source rules
+    status: nestapi_probe_verified_adapter_implemented
+    access_method: nestapi_public_json_search_endpoint
+    allowed_scope: bounded public product search observations only, subject to source and provider terms
     collector_enabled: false
     notes:
-      - Verify current terms and permitted access method before implementation.
-      - Listing presence does not establish completed sales.
+      - NestAPI returned HTTP 200 and product JSON for the approved test query.
+      - Adapter maps source records into the canonical observation contract.
+      - Commercial reuse, long-term availability, and service limits remain unverified.
+      - Displayed prices are asking prices, not verified transaction prices.
 
 global_controls:
   read_only: true
   require_user_approval_for_each_run: true
   require_user_approval_for_merge: true
-  workflows_enabled: false
+  manual_probe_enabled: true
+  production_collection_enabled: false
   scheduled_collection_enabled: false
-  max_requests_per_run: 0
+  max_requests_per_manual_probe: 2
   stop_switch: true
   secrets_in_repository: forbidden
