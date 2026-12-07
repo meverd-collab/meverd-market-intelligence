@@ -97,7 +97,8 @@ class CrossSourceMatchingTests(unittest.TestCase):
         result = compare_product_pair(left, right)
         self.assertEqual(result["status"], "high_confidence_candidate")
         self.assertFalse(result["auto_merged"])
-        self.assertTrue(result["price_comparison_allowed"])
+        self.assertTrue(result["identity_match_candidate"])
+        self.assertFalse(result["price_comparison_allowed"])
 
     def test_numeric_specification_conflict_rejects_match(self):
         left = observation(Source.TOROB, "چسب پهن ۵ سانتی", "torob-2")
