@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
+import math
 from enum import StrEnum
 from typing import Any
 
@@ -41,8 +42,11 @@ class Price:
     original_text: str | None = None
 
     def __post_init__(self) -> None:
-        if self.amount is not None and self.amount < 0:
-            raise ValueError("price amount cannot be negative")
+        if self.amount is not None:
+            if isinstance(self.amount, bool) or not isinstance(self.amount, (int, float)):
+                raise ValueError("price amount must be a number or None")
+            if not math.isfinite(float(self.amount)) or self.amount < 0:
+                raise ValueError("price amount must be finite and non-negative")
         if self.currency not in {"IRR", "IRT", "USD", "other", "unknown"}:
             raise ValueError(f"unsupported currency: {self.currency}")
         if self.price_kind not in {"asking", "transaction_verified", "range", "unknown"}:
@@ -57,6 +61,8 @@ class Quality:
     def __post_init__(self) -> None:
         if self.grade not in {"A", "B", "C", "D", "unrated"}:
             raise ValueError(f"unsupported quality grade: {self.grade}")
+        if not isinstance(self.issues, tuple) or not all(isinstance(x, str) for x in self.issues):
+            raise ValueError("quality issues must be a tuple of strings")
 
 
 @dataclass(frozen=True)
@@ -77,16 +83,29 @@ class MarketObservation:
     collection: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
-        if not self.observation_id.strip():
+        if not isinstance(self.observation_id, str) or not self.observation_id.strip():
             raise ValueError("observation_id is required")
+        if not isinstance(self.source, Source):
+            raise ValueError("source must be a Source value")
+        if not isinstance(self.record_type, RecordType):
+            raise ValueError("record_type must be a RecordType value")
+        if not isinstance(self.evidence_type, EvidenceType):
+            raise ValueError("evidence_type must be an EvidenceType value")
+        if not isinstance(self.observed_at, datetime):
+            raise ValueError("observed_at must be a datetime")
         if self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
             raise ValueError("observed_at must be timezone-aware")
         if self.availability not in {None, "available", "unavailable", "unknown"}:
             raise ValueError("invalid availability value")
         if not isinstance(self.raw, dict):
             raise ValueError("raw must be an object")
+        if self.price is not None and not isinstance(self.price, Price):
+            raise ValueError("price must be a Price value or None")
+        if not isinstance(self.quality, Quality):
+            raise ValueError("quality must be a Quality value")
 
     def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-compatible representation while preserving source facts."""
         return {
             "observation_id": self.observation_id,
             "source": self.source.value,
