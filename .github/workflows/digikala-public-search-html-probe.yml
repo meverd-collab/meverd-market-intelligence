@@ -73,7 +73,7 @@ jobs:
                   html = body.decode("utf-8", errors="replace")
                   print(f"BODY_BYTES={len(body)}")
                   title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
-                  title = re.sub(r"\\s+", " ", title_match.group(1)).strip()[:240] if title_match else "<missing>"
+          title = " ".join(title_match.group(1).split())[:240] if title_match else "<missing>"
                   print(f"HTML_TITLE={title}")
                   markers = {
                       "NEXT_DATA": "__NEXT_DATA__",
