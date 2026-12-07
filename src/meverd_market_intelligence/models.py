@@ -11,7 +11,6 @@ from typing import Any
 
 class Source(StrEnum):
     TOROB = "torob"
-    DIVAR = "divar"
     DIGIKALA = "digikala"
     BASALAM = "basalam"
     OTHER = "other"
@@ -19,7 +18,6 @@ class Source(StrEnum):
 
 class RecordType(StrEnum):
     PRODUCT_LISTING = "product_listing"
-    CLASSIFIED_LISTING = "classified_listing"
     SEARCH_RESULT = "search_result"
     SELLER_PROFILE = "seller_profile"
     OTHER = "other"
