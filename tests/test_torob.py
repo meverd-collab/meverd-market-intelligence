@@ -1,0 +1,81 @@
+from datetime import datetime, timezone
+import unittest
+from unittest.mock import patch
+
+from meverd_market_intelligence.collectors.torob import (
+    SEARCH_URL,
+    TorobClient,
+    TorobRequestError,
+    parse_torob,
+)
+from meverd_market_intelligence.models import EvidenceType, RecordType, Source
+
+
+OBSERVED_AT = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+
+
+class TorobAdapterTests(unittest.TestCase):
+    def test_maps_search_card_without_assuming_price_currency(self):
+        payload = {"results": [{
+            "random_key": "torob-product-key",
+            "name1": "چسب پهن ۵ سانتی",
+            "price": 357500,
+            "web_client_absolute_url": "https://torob.com/p/12345678-1234-1234-1234-123456789abc/",
+            "image": "https://images.example/tape.jpg",
+        }]}
+        rows = parse_torob(payload, observed_at=OBSERVED_AT)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row.source, Source.TOROB)
+        self.assertEqual(row.record_type, RecordType.SEARCH_RESULT)
+        self.assertEqual(row.evidence_type, EvidenceType.LISTING_PRESENCE)
+        self.assertEqual(row.source_record_id, "torob-product-key")
+        self.assertEqual(row.product["title"], "چسب پهن ۵ سانتی")
+        self.assertEqual(row.product["source_price_raw"], 357500)
+        self.assertIsNone(row.price)
+        self.assertIn("torob_search_price_currency_and_unit_unverified", row.quality.issues)
+
+    def test_extracts_product_key_from_url_when_needed(self):
+        rows = parse_torob([{
+            "title": "محصول آزمایشی",
+            "url": "https://torob.com/p/12345678-1234-1234-1234-123456789abc/",
+        }], observed_at=OBSERVED_AT)
+        self.assertEqual(rows[0].source_record_id, "12345678-1234-1234-1234-123456789abc")
+
+    def test_limits_results_to_five(self):
+        payload = {"results": [{"random_key": str(i), "name1": f"کالا {i}"} for i in range(10)]}
+        self.assertEqual(len(parse_torob(payload, observed_at=OBSERVED_AT, limit=5)), 5)
+
+    def test_invalid_result_shape_is_rejected(self):
+        with self.assertRaises(TorobRequestError):
+            parse_torob({"results": ["not-an-object"]}, observed_at=OBSERVED_AT)
+
+    def test_naive_timestamp_is_rejected(self):
+        with self.assertRaises(ValueError):
+            parse_torob([], observed_at=datetime(2026, 12, 7))
+
+    @patch("meverd_market_intelligence.collectors.torob.urlopen")
+    def test_client_uses_one_bounded_search_request(self, mock_urlopen):
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, size):
+                self.read_size = size
+                return b'{"results":[{"random_key":"abc","name1":"\u0686\u0633\u0628"}]}'
+
+        response = Response()
+        mock_urlopen.return_value = response
+        rows = TorobClient().search("چسب", limit=1)
+        self.assertEqual(len(rows), 1)
+        args, kwargs = mock_urlopen.call_args
+        self.assertIn(SEARCH_URL, args[0].full_url)
+        self.assertIn("size=1", args[0].full_url)
+        self.assertEqual(kwargs["timeout"], 20.0)
+        self.assertEqual(response.read_size, 1_000_001)
+        mock_urlopen.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()
