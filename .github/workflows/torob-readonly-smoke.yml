@@ -55,23 +55,12 @@ jobs:
               print(json.dumps(payload, ensure_ascii=False, indent=2)[:12000])
               print("SEARCH_RESPONSE_END")
 
-              def find_prk(obj):
-                  if isinstance(obj, dict):
-                      value = obj.get("prk")
-                      if value:
-                          return value
-                      for child in obj.values():
-                          found = find_prk(child)
-                          if found:
-                              return found
-                  elif isinstance(obj, list):
-                      for child in obj[:5]:
-                          found = find_prk(child)
-                          if found:
-                              return found
-                  return None
+              results = payload.get("results", []) if isinstance(payload, dict) else []
+              first_product = results[0] if results else {}
+              prk = first_product.get("random_key") or first_product.get("prk")
 
-              prk = find_prk(payload)
+              if prk:
+                  print(f"PRODUCT_ID_FOUND={prk}")
               if not prk:
                   print("SELLERS_SKIPPED=no prk field found in first five search results")
               else:
