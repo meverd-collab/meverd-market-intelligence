@@ -1,10 +1,10 @@
-"""Deterministic quality checks; these are not commercial-success predictions."""
+"""Deterministic evidence-quality checks, not commercial-success predictions."""
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from .models import MarketObservation, Quality
+from .models import EvidenceType, MarketObservation, Quality
 
 
 def assess_observation(
@@ -13,6 +13,7 @@ def assess_observation(
     now: datetime | None = None,
     stale_after_days: int = 30,
 ) -> Quality:
+    """Assess provenance, freshness, and consistency without inventing evidence."""
     if stale_after_days < 0:
         raise ValueError("stale_after_days cannot be negative")
     now = now or datetime.now(timezone.utc)
@@ -31,11 +32,17 @@ def assess_observation(
     if age_days < -1:
         issues.append("observation_timestamp_in_future")
 
-    if observation.evidence_type.value == "asking_price":
+    if observation.evidence_type == EvidenceType.ASKING_PRICE:
         if observation.price is None or observation.price.amount is None:
             issues.append("asking_price_missing_amount")
         elif observation.price.price_kind != "asking":
             issues.append("price_kind_conflicts_with_evidence_type")
+
+    if observation.evidence_type == EvidenceType.VERIFIED_TRANSACTION:
+        if observation.price is None or observation.price.amount is None:
+            issues.append("verified_transaction_missing_amount")
+        elif observation.price.price_kind != "transaction_verified":
+            issues.append("transaction_evidence_not_verified_price")
 
     if issues:
         grade = "D" if "missing_source_reference" in issues else "C"
