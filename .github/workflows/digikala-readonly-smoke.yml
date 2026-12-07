@@ -1,4 +1,4 @@
-name: Digikala Public Search HTML Probe
+name: Digikala Public JavaScript Asset Inspection
 
 on:
   workflow_dispatch:
@@ -16,188 +16,174 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  public-html-probe:
-    name: Bounded public HTML and Next data inspection
+  inspect-public-assets:
+    name: Inspect bounded public page JavaScript references
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
-      - name: Fetch and inspect public search HTML (read-only)
+      - name: Fetch public page and inspect linked JavaScript (read-only)
         env:
           DIGIKALA_QUERY: ${{ inputs.query }}
         run: |
           python - <<'PY'
-          import json
           import os
+          import re
           import urllib.error
           import urllib.parse
           import urllib.request
           from html.parser import HTMLParser
+          from urllib.parse import urljoin, urlparse
 
-          BASE = "https://www.digikala.com/search/"
-          MAX_BODY = 1_000_000
+          ORIGIN = "https://www.digikala.com"
+          PAGE_PATH = "/search/"
+          MAX_REQUESTS = 4
+          MAX_BODY = 500_000
           TIMEOUT = 12
-          MAX_JSON_NODES = 50000
-          MAX_DEPTH = 30
+          MAX_ASSETS = 3
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
                   return None
 
-          class PageInspector(HTMLParser):
+          class ScriptParser(HTMLParser):
               def __init__(self):
                   super().__init__()
-                  self.in_title = False
-                  self.title_parts = []
-                  self.meta_description = ""
-                  self.next_data_parts = []
-                  self.in_next_data = False
-                  self.json_script_count = 0
-                  self.product_path_count = 0
-
+                  self.scripts = []
               def handle_starttag(self, tag, attrs):
+                  if tag.lower() != "script":
+                      return
                   attrs = dict(attrs)
-                  if tag.lower() == "title":
-                      self.in_title = True
-                  if tag.lower() == "meta" and attrs.get("name", "").lower() == "description":
-                      self.meta_description = attrs.get("content", "")[:300]
-                  if tag.lower() == "script":
-                      script_type = attrs.get("type", "").lower()
-                      script_id = attrs.get("id", "").lower()
-                      if "json" in script_type:
-                          self.json_script_count += 1
-                      self.in_next_data = script_id == "__next_data__"
-                  if tag.lower() in ("a", "link") and "/product/" in attrs.get("href", ""):
-                      self.product_path_count += 1
-
-              def handle_endtag(self, tag):
-                  if tag.lower() == "title":
-                      self.in_title = False
-                  if tag.lower() == "script" and self.in_next_data:
-                      self.in_next_data = False
-
-              def handle_data(self, data):
-                  if self.in_title:
-                      self.title_parts.append(data)
-                  if self.in_next_data:
-                      self.next_data_parts.append(data)
-
-          def inspect_json(root, query):
-              key_paths = []
-              product_array_paths = []
-              candidate_objects = 0
-              query_found = False
-              visited = 0
-              stack = [(root, "$", 0)]
-              while stack and visited < MAX_JSON_NODES:
-                  value, path, depth = stack.pop()
-                  visited += 1
-                  if depth > MAX_DEPTH:
-                      continue
-                  if isinstance(value, dict):
-                      keys = list(value.keys())
-                      lower_keys = [str(k).lower() for k in keys]
-                      if any(any(token in k for token in ("product", "search", "item", "variant")) for k in lower_keys):
-                          if len(key_paths) < 30:
-                              key_paths.append(path + "{" + ",".join(str(k)[:50] for k in keys[:20]) + "}")
-                      titleish = any(k in lower_keys for k in ("title", "name", "product_title"))
-                      idish = any(k in lower_keys for k in ("id", "product_id", "productid", "code"))
-                      if titleish and idish:
-                          candidate_objects += 1
-                      for key, child in value.items():
-                          if isinstance(child, list) and any(t in str(key).lower() for t in ("product", "item", "result")):
-                              product_array_paths.append(f"{path}.{key}[{len(child)}]")
-                          stack.append((child, f"{path}.{key}", depth + 1))
-                  elif isinstance(value, list):
-                      for index, child in enumerate(value[:5000]):
-                          stack.append((child, f"{path}[{index}]", depth + 1))
-                  elif isinstance(value, str) and query.casefold() in value.casefold():
-                      query_found = True
-              return visited, key_paths, product_array_paths[:30], candidate_objects, query_found, bool(stack)
+                  src = attrs.get("src")
+                  if src:
+                      self.scripts.append(src)
 
           query = os.environ.get("DIGIKALA_QUERY", "چسب پهن").strip()
           if not query or len(query) > 120:
               raise SystemExit("Invalid query: must contain 1..120 characters")
 
-          url = BASE + "?" + urllib.parse.urlencode({"q": query})
-          request = urllib.request.Request(
-              url,
-              headers={
-                  "User-Agent": "MEVERD-readonly-market-probe/1.0",
-                  "Accept": "text/html",
-              },
-              method="GET",
-          )
+          page_url = ORIGIN + PAGE_PATH + "?" + urllib.parse.urlencode({"q": query})
           opener = urllib.request.build_opener(NoRedirect)
 
-          print(f"REQUEST_URL={url}")
+          def get(url):
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "User-Agent": "MEVERD-readonly-market-probe/1.0",
+                      "Accept": "text/html,application/javascript,*/*",
+                  },
+                  method="GET",
+              )
+              with opener.open(req, timeout=TIMEOUT) as response:
+                  data = response.read(MAX_BODY + 1)
+                  return response.status, response.headers.get("Content-Type", ""), data
+
+          print(f"PAGE_REQUEST_URL={page_url}")
+          print(f"REQUEST_BUDGET={MAX_REQUESTS}")
+          print(f"MAX_BYTES_PER_RESPONSE={MAX_BODY}")
           print("METHOD=GET")
-          print("REQUEST_BUDGET=1")
-          print("MAX_RESPONSE_BYTES=1000000")
           print("REDIRECTS_FOLLOWED=false")
           print("COOKIES_OR_AUTH=false")
+          print("PROXY_OR_BYPASS=false")
           print("READ_ONLY=true")
 
           try:
-              with opener.open(request, timeout=TIMEOUT) as response:
-                  raw = response.read(MAX_BODY + 1)
-                  print(f"HTTP_STATUS={response.status}")
-                  print(f"FINAL_URL={response.geturl()}")
-                  print(f"CONTENT_TYPE={response.headers.get('Content-Type', '<missing>')}")
-                  print(f"RESPONSE_BYTES_READ={len(raw)}")
-                  if len(raw) > MAX_BODY:
-                      print("RESULT=RESPONSE_BODY_LIMIT_EXCEEDED")
-                      raise SystemExit(0)
+              status, content_type, raw = get(page_url)
+              print(f"PAGE_HTTP_STATUS={status}")
+              print(f"PAGE_CONTENT_TYPE={content_type}")
+              print(f"PAGE_BYTES_READ={len(raw)}")
+              if len(raw) > MAX_BODY:
+                  print("RESULT=PAGE_RESPONSE_TOO_LARGE")
+                  raise SystemExit(0)
 
-                  charset = response.headers.get_content_charset() or "utf-8"
-                  html = raw.decode(charset, errors="replace")
-                  parser = PageInspector()
-                  parser.feed(html)
-                  title = " ".join(" ".join(parser.title_parts).split())[:250]
-                  print(f"PAGE_TITLE={title or '<missing>'}")
-                  print(f"META_DESCRIPTION={parser.meta_description or '<missing>'}")
-                  print(f"JSON_SCRIPT_COUNT={parser.json_script_count}")
-                  print(f"PRODUCT_LINK_COUNT={parser.product_path_count}")
-                  print(f"HTML_CONTAINS_SEARCH_QUERY={str(query.casefold() in html.casefold()).lower()}")
+              html = raw.decode("utf-8", errors="replace")
+              parser = ScriptParser()
+              parser.feed(html)
+              candidates = []
+              for src in parser.scripts:
+                  absolute = urljoin(ORIGIN, src)
+                  parsed = urlparse(absolute)
+                  if (
+                      parsed.scheme == "https"
+                      and parsed.netloc == "www.digikala.com"
+                      and parsed.path.startswith("/_next/static/")
+                      and parsed.path.endswith(".js")
+                  ):
+                      if absolute not in candidates:
+                          candidates.append(absolute)
 
-                  if not parser.next_data_parts:
-                      print("NEXT_DATA_PRESENT=false")
-                      print("RESULT=HTML_RECEIVED_BUT_NEXT_DATA_NOT_FOUND")
-                  else:
-                      next_data_text = "".join(parser.next_data_parts).strip()
-                      print("NEXT_DATA_PRESENT=true")
-                      print(f"NEXT_DATA_CHARS={len(next_data_text)}")
-                      try:
-                          payload = json.loads(next_data_text)
-                      except Exception as exc:
-                          print(f"NEXT_DATA_JSON_PARSE=failed:{type(exc).__name__}")
-                          print("RESULT=NEXT_DATA_FOUND_BUT_NOT_VALID_JSON")
-                      else:
-                          visited, paths, arrays, candidates, query_found, truncated = inspect_json(payload, query)
-                          print("NEXT_DATA_JSON_PARSE=success")
-                          print(f"NEXT_DATA_TOP_LEVEL_KEYS={','.join(list(payload.keys())[:40]) if isinstance(payload, dict) else '<non-object>'}")
-                          print(f"JSON_NODES_INSPECTED={visited}")
-                          print(f"JSON_SCAN_TRUNCATED={str(truncated).lower()}")
-                          print(f"QUERY_FOUND_IN_NEXT_DATA={str(query_found).lower()}")
-                          print(f"PRODUCT_LIKE_OBJECT_COUNT={candidates}")
-                          print("PRODUCT_SEARCH_RELATED_PATHS_BEGIN")
-                          for item in paths:
-                              print(f"JSON_PATH={item[:300]}")
-                          for item in arrays:
-                              print(f"JSON_ARRAY={item[:200]}")
-                          print("PRODUCT_SEARCH_RELATED_PATHS_END")
-                          print("RESULT=NEXT_DATA_INSPECTED; verify whether product records and query-specific results exist before implementing extraction.")
+              # Prefer route-specific chunks, then other same-origin Next.js bundles.
+              candidates.sort(key=lambda u: (
+                  0 if "/search/" in urlparse(u).path.lower() else 1,
+                  0 if "/pages/" in urlparse(u).path.lower() else 1,
+                  u
+              ))
+              selected = candidates[:MAX_ASSETS]
+              print(f"HTML_SCRIPT_SRC_COUNT={len(parser.scripts)}")
+              print(f"ELIGIBLE_SAME_ORIGIN_NEXT_ASSETS={len(candidates)}")
+              print(f"SELECTED_ASSET_COUNT={len(selected)}")
+
+              total_requests = 1
+              total_bytes = len(raw)
+              endpoint_pattern = re.compile(
+                  r"https?://api[.-]digikala\.com[^\s\"'<>]{0,180}"
+                  r"|/(?:v[0-9]+/)?(?:search|product|products)[^\s\"'<>]{0,140}",
+                  re.IGNORECASE,
+              )
+              search_context_pattern = re.compile(
+                  r".{0,100}(?:search|searchTerm|search_query|text-lenz|categoryCode).{0,160}",
+                  re.IGNORECASE,
+              )
+
+              for index, asset_url in enumerate(selected, start=1):
+                  print(f"ASSET_{index}_URL={asset_url}")
+                  try:
+                      asset_status, asset_type, asset_raw = get(asset_url)
+                      total_requests += 1
+                      total_bytes += len(asset_raw)
+                      print(f"ASSET_{index}_HTTP_STATUS={asset_status}")
+                      print(f"ASSET_{index}_CONTENT_TYPE={asset_type}")
+                      print(f"ASSET_{index}_BYTES_READ={len(asset_raw)}")
+                      if len(asset_raw) > MAX_BODY:
+                          print(f"ASSET_{index}_RESULT=BODY_LIMIT_EXCEEDED")
+                          continue
+                      js = asset_raw.decode("utf-8", errors="replace")
+                      matches = []
+                      for match in endpoint_pattern.finditer(js):
+                          snippet = match.group(0)[:220]
+                          if snippet not in matches:
+                              matches.append(snippet)
+                          if len(matches) >= 12:
+                              break
+                      contexts = []
+                      for match in search_context_pattern.finditer(js):
+                          snippet = " ".join(match.group(0).split())[:220]
+                          if snippet not in contexts:
+                              contexts.append(snippet)
+                          if len(contexts) >= 8:
+                              break
+                      print(f"ASSET_{index}_API_OR_ROUTE_MATCH_COUNT={len(matches)}")
+                      for item in matches:
+                          print(f"ASSET_{index}_ROUTE_MATCH={item}")
+                      print(f"ASSET_{index}_SEARCH_CONTEXT_COUNT={len(contexts)}")
+                      for item in contexts:
+                          print(f"ASSET_{index}_SEARCH_CONTEXT={item}")
+                  except urllib.error.HTTPError as exc:
+                      total_requests += 1
+                      print(f"ASSET_{index}_HTTP_ERROR={exc.code}")
+                      if 300 <= exc.code < 400:
+                          print(f"ASSET_{index}_REDIRECT_LOCATION={exc.headers.get('Location', '<missing>')}")
+                  except Exception as exc:
+                      print(f"ASSET_{index}_ERROR={type(exc).__name__}: {exc}")
+
+              print(f"TOTAL_HTTP_REQUESTS={total_requests}")
+              print(f"TOTAL_RESPONSE_BYTES_READ={total_bytes}")
+              print("RESULT=ASSET_INSPECTION_COMPLETE; route strings are leads only and must be validated before any collector is implemented.")
           except urllib.error.HTTPError as exc:
-              print(f"HTTP_ERROR={exc.code} reason={exc.reason}")
+              print(f"PAGE_HTTP_ERROR={exc.code} reason={exc.reason}")
               if 300 <= exc.code < 400:
-                  location = exc.headers.get("Location", "<missing>")
-                  print(f"REDIRECT_LOCATION={location}")
-                  print(f"REDIRECT_MATCHES_REQUEST={str(location == url).lower()}")
-              for header in ("Server", "Via", "X-Cache", "Date", "Cache-Control"):
-                  value = exc.headers.get(header)
-                  if value is not None:
-                      print(f"RESPONSE_{header.upper().replace('-', '_')}={value[:250]}")
-              print("RESULT=PUBLIC_HTML_REQUEST_DID_NOT_RETURN_A_SUCCESS_RESPONSE")
+                  print(f"PAGE_REDIRECT_LOCATION={exc.headers.get('Location', '<missing>')}")
+              print("RESULT=PUBLIC_PAGE_REQUEST_FAILED")
           except Exception as exc:
               print(f"ERROR={type(exc).__name__}: {exc}")
-              print("RESULT=PROBE_FAILED")
+              print("RESULT=INSPECTION_FAILED")
           PY
