@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from meverd_market_intelligence import (
-    EvidenceType, MarketObservation, Quality, RecordType, Source,
+    EvidenceType, MarketObservation, Price, Quality, RecordType, Source,
     compare_product_pair, match_across_sources,
 )
 from meverd_market_intelligence.collectors.torob import (
@@ -14,7 +14,7 @@ from meverd_market_intelligence.collectors.torob import (
 STAMP = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 
 
-def observation(source, title, observation_id):
+def observation(source, title, observation_id, price=None):
     return MarketObservation(
         observation_id=observation_id,
         source=source,
@@ -25,6 +25,7 @@ def observation(source, title, observation_id):
         quality=Quality(),
         raw={"title": title},
         product={"title": title},
+        price=price,
     )
 
 
@@ -118,6 +119,30 @@ class CrossSourceMatchingTests(unittest.TestCase):
         left = observation(Source.TOROB, "چسب پهن ۵ سانتی", "torob-4")
         right = observation(Source.TOROB, "چسب پهن ۵ سانتی", "torob-5")
         self.assertEqual(compare_product_pair(left, right)["status"], "same_source_not_cross_market_match")
+
+    def test_price_comparison_requires_same_verified_currency(self):
+        left = observation(
+            Source.DIGIKALA, "چسب پهن ۵ سانتی", "dk-price",
+            Price(150000, "IRT", "asking"),
+        )
+        right = observation(
+            Source.BASALAM, "چسب پهن ۵ سانتی", "bs-price",
+            Price(160000, "IRT", "asking"),
+        )
+        result = compare_product_pair(left, right)
+        self.assertTrue(result["identity_match_candidate"])
+        self.assertTrue(result["price_comparison_allowed"])
+
+    def test_unknown_currency_blocks_price_comparison(self):
+        left = observation(
+            Source.TOROB, "چسب پهن ۵ سانتی", "t-price",
+            Price(150000, "unknown", "asking"),
+        )
+        right = observation(
+            Source.BASALAM, "چسب پهن ۵ سانتی", "b-price",
+            Price(160000, "IRT", "asking"),
+        )
+        self.assertFalse(compare_product_pair(left, right)["price_comparison_allowed"])
 
     def test_batch_match_only_compares_different_sources(self):
         rows = [
