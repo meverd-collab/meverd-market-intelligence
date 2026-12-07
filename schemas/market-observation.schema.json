@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://meverd-collab.github.io/meverd-market-intelligence/schemas/market-observation.schema.json",
+  "title": "MEVERD Market Observation",
+  "description": "A timestamped, source-attributed observation. It records what a source displayed, not proof of a completed transaction.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "observation_id",
+    "source",
+    "observed_at",
+    "record_type",
+    "evidence_type",
+    "quality",
+    "raw"
+  ],
+  "properties": {
+    "observation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "enum": ["torob", "divar", "digikala", "basalam", "other"]
+    },
+    "source_record_id": {
+      "type": ["string", "null"]
+    },
+    "source_url": {
+      "type": ["string", "null"],
+      "format": "uri"
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "record_type": {
+      "type": "string",
+      "enum": ["product_listing", "classified_listing", "search_result", "seller_profile", "other"]
+    },
+    "evidence_type": {
+      "type": "string",
+      "enum": ["asking_price", "listing_presence", "seller_count", "availability_signal", "verified_transaction", "other"]
+    },
+    "product": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "source_title": {"type": ["string", "null"]},
+        "normalized_title": {"type": ["string", "null"]},
+        "brand": {"type": ["string", "null"]},
+        "model": {"type": ["string", "null"]},
+        "category": {"type": ["string", "null"]},
+        "match_group_id": {"type": ["string", "null"]},
+        "match_confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      }
+    },
+    "seller": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "source_seller_id": {"type": ["string", "null"]},
+        "display_name": {"type": ["string", "null"]},
+        "seller_location": {"type": ["string", "null"]}
+      }
+    },
+    "price": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["amount", "currency", "price_kind"],
+      "properties": {
+        "amount": {"type": ["number", "null"], "minimum": 0},
+        "currency": {"type": "string", "enum": ["IRR", "IRT", "USD", "other", "unknown"]},
+        "price_kind": {"type": "string", "enum": ["asking", "transaction_verified", "range", "unknown"]},
+        "original_text": {"type": ["string", "null"]}
+      }
+    },
+    "availability": {
+      "type": ["string", "null"],
+      "enum": ["available", "unavailable", "unknown", null]
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grade", "issues"],
+      "properties": {
+        "grade": {"type": "string", "enum": ["A", "B", "C", "D", "unrated"]},
+        "issues": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      }
+    },
+    "collection": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "method": {"type": ["string", "null"]},
+        "adapter_version": {"type": ["string", "null"]},
+        "request_id": {"type": ["string", "null"]}
+      }
+    },
+    "raw": {
+      "type": "object",
+      "description": "Selected source fields as observed. Do not store credentials, private personal data, or unnecessary page content."
+    }
+  }
+}
