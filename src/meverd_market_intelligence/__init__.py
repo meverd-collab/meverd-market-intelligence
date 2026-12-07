@@ -3,6 +3,7 @@
 from .models import EvidenceType, MarketObservation, Price, Quality, RecordType, Source
 from .normalize import normalize_observation, normalize_title
 from .quality import assess_observation
+from .matching import compare_product_pair, match_across_sources
 
 __all__ = [
     "EvidenceType",
@@ -12,6 +13,8 @@ __all__ = [
     "RecordType",
     "Source",
     "assess_observation",
+    "compare_product_pair",
+    "match_across_sources",
     "normalize_observation",
     "normalize_title",
 ]
