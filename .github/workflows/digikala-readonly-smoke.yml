@@ -121,14 +121,14 @@ jobs:
 
               manifest = manifest_body.decode("utf-8", errors="replace")
               route_match = re.search(
-                  r'["\']/?search["\']\\s*:\\s*\\[([^\\]]*)\\]',
+                  r'["\']/?search["\']\s*:\s*\[([^\]]*)\]',
                   manifest,
                   re.IGNORECASE,
               )
               route_name = "/search"
               if not route_match:
                   route_match = re.search(
-                      r'["\']/?search/\\[categoryCode\\]["\']\\s*:\\s*\\[([^\\]]*)\\]',
+                      r'["\']/?search/\[categoryCode\]["\']\s*:\s*\[([^\]]*)\]',
                       manifest,
                       re.IGNORECASE,
                   )
@@ -139,7 +139,7 @@ jobs:
                   print("RESULT=SEARCH_ROUTE_CHUNK_NOT_RESOLVED")
                   raise SystemExit(0)
 
-              chunk_paths = re.findall(r'["\']([^"\']+\\.js)["\']', route_match.group(1))
+              chunk_paths = re.findall(r'["\']([^"\']+\.js)["\']', route_match.group(1))
               chunk_paths = [
                   path for path in chunk_paths
                   if path.startswith("static/") and ".." not in path.split("/")
@@ -166,9 +166,9 @@ jobs:
 
               js = chunk_body.decode("utf-8", errors="replace")
               patterns = [
-                  r"https?://api[.-]digikala\\.com[^\\s\"'<>]{0,180}",
-                  r"/(?:v[0-9]+/)?(?:search|product|products|category)[^\\s\"'<>]{0,160}",
-                  r"(?:text-lenz|searchTerm|search_query|searchUrl|searchEndpoint)[^\\s\"'<>]{0,160}",
+                  r"https?://api[.-]digikala\.com[^\s\"'<>]{0,180}",
+                  r"/(?:v[0-9]+/)?(?:search|product|products|category)[^\s\"'<>]{0,160}",
+                  r"(?:text-lenz|searchTerm|search_query|searchUrl|searchEndpoint)[^\s\"'<>]{0,160}",
               ]
               found = []
               for pattern in patterns:
