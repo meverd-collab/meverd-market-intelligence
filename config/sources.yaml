@@ -1,0 +1,47 @@
+version: 1
+
+sources:
+  - id: torob
+    display_name: Torob
+    status: existing_adapter_requires_separate_review
+    access_method: existing_read_only_torob_endpoints
+    allowed_scope: public product/search observations only, subject to current source rules
+    collector_enabled: false
+    notes:
+      - Preserve the existing Torob implementation separately.
+      - Search results and seller counts are not verified sales.
+
+  - id: digikala
+    display_name: Digikala
+    status: nestapi_probe_verified_adapter_implemented
+    access_method: nestapi_public_json_search_endpoint
+    allowed_scope: bounded public product search observations only, subject to source and provider terms
+    collector_enabled: false
+    notes:
+      - NestAPI returned HTTP 200 and product JSON for the approved test query.
+      - Adapter maps source records into the canonical observation contract.
+      - Commercial reuse, long-term availability, and service limits remain unverified.
+      - Displayed prices are asking prices, not verified transaction prices.
+
+  - id: basalam
+    display_name: Basalam
+    status: nestapi_probe_verified_adapter_implemented
+    access_method: nestapi_public_json_search_endpoint
+    allowed_scope: bounded public product search observations only, subject to source and provider terms
+    collector_enabled: false
+    notes:
+      - NestAPI returned HTTP 200 and product JSON for the approved test query.
+      - Adapter maps source records into the canonical observation contract.
+      - Commercial reuse, long-term availability, and service limits remain unverified.
+      - Displayed prices are asking prices, not verified transaction prices.
+
+global_controls:
+  read_only: true
+  require_user_approval_for_each_run: true
+  require_user_approval_for_merge: true
+  manual_probe_enabled: true
+  production_collection_enabled: false
+  scheduled_collection_enabled: false
+  max_requests_per_manual_probe: 2
+  stop_switch: true
+  secrets_in_repository: forbidden
