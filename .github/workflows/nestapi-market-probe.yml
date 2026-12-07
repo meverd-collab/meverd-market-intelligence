@@ -1,6 +1,8 @@
 name: Marketplace Sources Read-only Validation
 
 on:
+  push:
+    branches: [integrations/torob-digikala-basalam]
   workflow_dispatch:
     inputs:
       query:
