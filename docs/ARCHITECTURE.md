@@ -5,26 +5,26 @@ Market Intelligence is a read-only evidence collection and analysis service. It 
 
 ## 2. Current source scope
 
-    Torob       Digikala       Basalam
-      |            |              |
-    existing     NestAPI         NestAPI
-    adapter      adapter         adapter
-      |            |              |
-      +------------+--------------+
-                   |
-           Canonical observations
-                   |
-           Validation + provenance
-                   |
-           Product identity matching
-                   |
-           Observation history
-                   |
-           Evidence and signal analysis
-                   |
-           Opportunity candidate report
-                   |
-           MEVERD review / specialist managers
+    Torob         Digikala       Basalam
+      |              |              |
+    Native API     NestAPI        NestAPI
+    search         adapter        adapter
+      |              |              |
+      +--------------+--------------+
+                     |
+             Canonical observations
+                     |
+             Validation + provenance
+                     |
+             Product identity matching
+                     |
+             Observation history
+                     |
+             Evidence and signal analysis
+                     |
+             Opportunity candidate report
+                     |
+             MEVERD review / specialist managers
 
 Divar is not part of the current source scope.
 
@@ -57,9 +57,9 @@ Before ongoing or commercial collection, verify source terms, provider terms, ac
 ## 7. Operational safety
 - Collection is read-only.
 - No secrets or personal data are committed to the repository.
-- The diagnostic workflow is manual-only / pull-request validation; no schedule or automatic production collection exists.
+- The validation workflow is pull-request validation and manual dispatch only; no schedule or automatic production collection exists.
 - Resource limits, request pacing, retry ceilings, and a global stop switch are mandatory before automation.
 - User approval is required for every execution run and every merge.
 
 ## 8. Deliberately deferred
-Database, durable history store, scheduler, product matching, opportunity scoring, and MEVERD manager integrations remain deferred until source access and the smallest useful MVP are validated.
+Torob seller-offer fan-out, database, durable history store, scheduler, product matching, opportunity scoring, and MEVERD manager integrations remain deferred until source access and the smallest useful MVP are validated.
