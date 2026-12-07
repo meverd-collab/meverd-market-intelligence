@@ -45,9 +45,10 @@ Phase 1 — core engine and canonical data contract implemented in source; await
 - User review of Phase 1 implementation.
 - Authorized local or CI test run (not yet approved).
 - Confirm permitted collection methods for each marketplace before building adapters.
+- Digikala: bounded manual-only read-only probe prepared on a feature branch; no run has been triggered. Candidate search/detail routes and verification checklist are documented in docs/DIGIKALA_ACCESS_REVIEW.md.
 
 ## Not started
-- Source collectors.
+- Production source collectors (including Digikala; probe only is prepared).
 - Product identity matching across marketplaces.
 - Price history storage.
 - Opportunity scoring.
