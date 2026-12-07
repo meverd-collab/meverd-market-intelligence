@@ -3,13 +3,15 @@ version: 1
 sources:
   - id: torob
     display_name: Torob
-    status: existing_adapter_requires_separate_review
-    access_method: existing_read_only_torob_endpoints
-    allowed_scope: public product/search observations only, subject to current source rules
+    status: public_search_adapter_implemented
+    access_method: torob_public_json_search_endpoint
+    allowed_scope: bounded public product search observations only, subject to current source rules
     collector_enabled: false
     notes:
-      - Preserve the existing Torob implementation separately.
-      - Search results and seller counts are not verified sales.
+      - Search endpoint is technically reachable based on prior approved probes.
+      - Current adapter records search cards only; seller-offer collection is a separate stage.
+      - Search-card price currency and sale unit remain unverified and are preserved as raw values.
+      - Search results and seller counts are not verified sales or demand.
 
   - id: digikala
     display_name: Digikala
@@ -42,6 +44,6 @@ global_controls:
   manual_probe_enabled: true
   production_collection_enabled: false
   scheduled_collection_enabled: false
-  max_requests_per_manual_probe: 2
+  max_requests_per_manual_probe: 3
   stop_switch: true
   secrets_in_repository: forbidden
