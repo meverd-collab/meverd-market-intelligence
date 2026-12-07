@@ -56,7 +56,7 @@ Phase 1 — core engine and canonical data contract implemented in source; await
 - Any automated workflow or scheduled execution.
 
 ## Current execution status
-**No workflows or tests have been run.** This is intentional and remains locked pending explicit user approval.
+**No workflow has been triggered from this Digikala feature branch.** The new diagnostic workflow is manual-only; no run, scheduled collection, or production collector has been enabled.
 
 ## Next decision gate
 Review Phase 1 changes and approve a test run separately. Source-specific collectors require a separate access review before implementation.
