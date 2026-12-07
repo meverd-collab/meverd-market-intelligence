@@ -23,12 +23,13 @@ sources:
 
   - id: digikala
     display_name: Digikala
-    status: pending_access_review
-    access_method: unverified
+    status: candidate_interface_probe_pending
+    access_method: candidate_public_json_endpoints_unverified
     allowed_scope: public product/listing observations only, subject to current source rules
     collector_enabled: false
     notes:
-      - Check for documented or explicitly permitted interfaces before any collection.
+      - Candidate routes are documented in docs/DIGIKALA_ACCESS_REVIEW.md; they are not yet confirmed as supported or permitted for ongoing/commercial collection.
+      - The bounded manual probe is not a production collector.
       - Displayed prices are asking prices unless transaction evidence exists.
 
   - id: basalam
