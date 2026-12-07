@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://meverd-collab.github.io/meverd-market-intelligence/schemas/market-observation.schema.json",
+  "title": "MEVERD Market Observation",
+  "description": "A timestamped, source-attributed observation. It records what a source displayed, not proof of a completed transaction.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["observation_id", "source", "observed_at", "record_type", "evidence_type", "quality", "raw"],
+  "properties": {
+    "observation_id": {"type": "string", "minLength": 1},
+    "source": {"type": "string", "enum": ["torob", "digikala", "basalam", "other"]},
+    "source_record_id": {"type": ["string", "null"]},
+    "source_url": {"type": ["string", "null"], "format": "uri"},
+    "observed_at": {"type": "string", "format": "date-time"},
+    "record_type": {"type": "string", "enum": ["product_listing", "search_result", "seller_profile", "other"]},
+    "evidence_type": {"type": "string", "enum": ["asking_price", "listing_presence", "seller_count", "availability_signal", "verified_transaction", "other"]},
+    "product": {"type": ["object", "null"]},
+    "seller": {"type": ["object", "null"]},
+    "price": {
+      "type": ["object", "null"],
+      "required": ["amount", "currency", "price_kind"],
+      "properties": {
+        "amount": {"type": ["number", "null"], "minimum": 0},
+        "currency": {"type": "string", "enum": ["IRR", "IRT", "USD", "other", "unknown"]},
+        "price_kind": {"type": "string", "enum": ["asking", "transaction_verified", "range", "unknown"]},
+        "original_text": {"type": ["string", "null"]}
+      }
+    },
+    "availability": {"type": ["string", "null"], "enum": ["available", "unavailable", "unknown", null]},
+    "quality": {
+      "type": "object",
+      "required": ["grade", "issues"],
+      "properties": {
+        "grade": {"type": "string", "enum": ["A", "B", "C", "D", "unrated"]},
+        "issues": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "collection": {"type": ["object", "null"]},
+    "raw": {"type": "object"}
+  }
+}
