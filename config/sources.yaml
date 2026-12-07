@@ -5,7 +5,7 @@ sources:
     display_name: Torob
     status: search_and_seller_adapters_implemented_unverified
     access_method: torob_public_json_search_endpoint
-    allowed_scope: bounded public product search observations only, subject to current source rules
+    allowed_scope: bounded public product search and one seller-offer page per approved probe, subject to current source rules
     collector_enabled: false
     notes:
       - Search endpoint is technically reachable based on prior approved probes.
