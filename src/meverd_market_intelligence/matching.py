@@ -118,6 +118,18 @@ def compare_product_pair(
     else:
         status = "no_match"
     pair_seed = "|".join(sorted((left.observation_id, right.observation_id)))
+    identity_candidate = status == "high_confidence_candidate"
+    left_currency = left.price.currency if left.price is not None else None
+    right_currency = right.price.currency if right.price is not None else None
+    comparable_price_units = (
+        identity_candidate
+        and left.price is not None
+        and right.price is not None
+        and left_currency in {"IRR", "IRT"}
+        and left_currency == right_currency
+        and left.price.price_kind == "asking"
+        and right.price.price_kind == "asking"
+    )
     return {
         "match_id": hashlib.sha256(pair_seed.encode("utf-8")).hexdigest(),
         "left_observation_id": left.observation_id,
@@ -132,7 +144,8 @@ def compare_product_pair(
         "conflicts": conflicts,
         "status": status,
         "auto_merged": False,
-        "price_comparison_allowed": status == "high_confidence_candidate",
+        "identity_match_candidate": identity_candidate,
+        "price_comparison_allowed": comparable_price_units,
         "limitations": [
             "Candidate match only; no source records are merged.",
             "A high-confidence text match is not proof of identical SKU or packaging.",
