@@ -1,4 +1,4 @@
-name: NestAPI Market Sources Read-only Validation
+name: Marketplace Sources Read-only Validation
 
 on:
   pull_request:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       query:
-        description: "Single read-only query sent to Digikala and Basalam"
+        description: "Single read-only query sent to Torob, Digikala, and Basalam"
         required: true
         default: "چسب پهن"
         type: string
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nestapi-market-validation
+  group: marketplace-sources-validation
   cancel-in-progress: false
 
 jobs:
@@ -36,24 +36,34 @@ jobs:
           PYTHONPATH: src
         run: python -m unittest discover -s tests -v
 
-      - name: Probe Digikala and Basalam through NestAPI
+      - name: Probe Torob, Digikala, and Basalam
         env:
           PYTHONPATH: src
           SEARCH_QUERY: ${{ github.event.inputs.query || 'چسب پهن' }}
         run: |
           python - <<'PY'
           import os
-          from meverd_market_intelligence.collectors import NestApiClient
+          from meverd_market_intelligence.collectors import NestApiClient, TorobClient
 
           query = os.environ["SEARCH_QUERY"].strip()
           if not query:
               raise SystemExit("SEARCH_QUERY_EMPTY")
 
-          client = NestApiClient(timeout=20.0)
           failures = []
           print("MARKET_PROBE=START")
           print("QUERY=" + query)
 
+          try:
+              rows = TorobClient(timeout=20.0).search(query, limit=5)
+              print(f"SOURCE=torob STATUS=OK RECORDS={len(rows)}")
+              for row in rows[:3]:
+                  title = (row.product or {}).get("title") or "(title missing)"
+                  print(f"ITEM source=torob id={row.source_record_id} title={title[:160]} url={row.source_url} price_currency=unverified")
+          except Exception as exc:
+              failures.append("torob")
+              print(f"SOURCE=torob STATUS=FAILED ERROR={type(exc).__name__}: {exc}")
+
+          client = NestApiClient(timeout=20.0)
           for source in ("digikala", "basalam"):
               try:
                   rows = client.search(source, query, limit=5)
@@ -62,7 +72,7 @@ jobs:
                       title = (row.product or {}).get("title") or "(title missing)"
                       amount = row.price.amount if row.price else None
                       currency = row.price.currency if row.price else "unknown"
-                      print(f"ITEM source_id={row.source_record_id} title={title[:160]} price={amount} currency={currency} url={row.source_url}")
+                      print(f"ITEM source={source} id={row.source_record_id} title={title[:160]} price={amount} currency={currency} url={row.source_url}")
               except Exception as exc:
                   failures.append(source)
                   print(f"SOURCE={source} STATUS=FAILED ERROR={type(exc).__name__}: {exc}")
@@ -71,5 +81,5 @@ jobs:
           print("SOURCE_FAILURES=" + str(len(failures)))
           if failures:
               raise SystemExit("ONE_OR_MORE_SOURCES_FAILED: " + ",".join(failures))
-          print("MARKET_PROBE_STATUS=BOTH_SOURCES_RETURNED_VALID_PRODUCTS")
+          print("MARKET_PROBE_STATUS=ALL_THREE_SOURCES_RETURNED_VALID_RESULTS")
           PY
