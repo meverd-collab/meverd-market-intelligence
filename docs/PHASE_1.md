@@ -1,25 +1,35 @@
 # Phase 1 — Core Engine and Canonical Data Contract
 
-## Scope
-- A zero-runtime-dependency Python package.
-- Typed canonical market observation model.
-- Conservative Persian/Arabic digit and title normalization.
-- Explicit currency and asking-versus-transaction price distinctions.
-- Deterministic evidence-quality checks.
-- Unit-test source code.
-- No source collectors, database, scheduler, AI model, or external actions.
+## Delivered scope
+- Zero-runtime-dependency Python package (Python 3.11+).
+- Typed canonical observation, price, and quality models.
+- Strict checks for timezone-aware timestamps, enum types, availability, and price values.
+- Conservative Persian/Arabic digit normalization and Unicode/title normalization.
+- Explicit separation of asking prices and verified transaction prices.
+- Deterministic provenance, freshness, and evidence-consistency assessment.
+- JSON Schemas for market observations and opportunity candidates.
+- Unit-test source code covering normalization, serialization, invalid values, provenance, and freshness.
+- Local installation and test instructions.
+
+## Deliberately excluded
+- Marketplace collectors and network access.
+- Database, history store, scheduler, and AI model.
+- Product matching and opportunity scoring.
+- MEVERD manager integrations.
+- GitHub Actions and automatic execution.
 
 ## Acceptance criteria
-1. All marketplace adapters can map source data into the same MarketObservation contract.
-2. Original raw values and source provenance are retained.
-3. Naive timestamps, invalid enums, negative prices, and malformed records are rejected.
-4. Unknown currency and missing values remain explicit; no silent Rial/Toman conversion.
-5. Quality checks flag missing provenance and stale observations.
-6. No inference equates listing presence or asking price with sales or demand.
-7. No network calls or external side effects occur in the core package.
+1. Every adapter can map source data into the same MarketObservation contract.
+2. Raw source facts and provenance fields remain available.
+3. Naive timestamps, invalid enum values, negative/non-finite prices, and malformed records are rejected.
+4. Unknown currency and missing values remain explicit; there is no silent Rial/Toman conversion.
+5. Quality checks flag missing provenance, stale/future observations, and evidence/price-kind conflicts.
+6. Listing presence and asking prices are never represented as verified sales or demand.
+7. The core performs no network calls or external side effects.
+8. The package can be installed locally using the documented editable-install command.
 
-## Execution status
-Implementation files and test cases are committed to the foundation branch. Tests have intentionally NOT been executed. No GitHub Actions workflow has been created or run.
+## Verification status
+Source files and test cases are committed to the foundation branch and read back for review. Unit tests have intentionally NOT been executed. This is a prepared implementation, not a runtime-verified release.
 
 ## Exit gate
-Review source code and approve the architecture before enabling any test run or adding source-specific collectors.
+User reviews Phase 1 changes. A separate explicit approval is required before any test run. Source-specific collectors require a separate access review before implementation.
