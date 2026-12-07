@@ -27,24 +27,23 @@ Source integrations are independent. Availability and permitted access methods m
 - No purchase, payment, account action, or external business commitment is authorized by this project.
 
 ## Current phase
-Phase 1 — core engine and canonical data contract implemented in source; awaiting review and authorized tests.
+Phase 1 — core engine and canonical data contract implemented in source; awaiting user review and authorized tests.
 
 ## Completed
-- Repository initialized.
-- Initial README added.
-- GitHub write access confirmed.
-- Foundation branch created: `foundation/market-intelligence-v1`.
+- Repository initialized and foundation branch created.
 - Minimal architecture, evidence rules, source registry, and JSON schemas added.
 - Zero-runtime-dependency Python package scaffold added.
-- Typed canonical observation model implemented.
+- Typed canonical observation, price, and quality models implemented.
+- Strict validation for timestamps, enum types, availability, and finite non-negative prices.
 - Conservative Persian/Arabic digit and title normalization added.
-- Deterministic evidence-quality checks added.
-- Unit-test source code added (not executed).
-- All newly created implementation files were read back from GitHub successfully.
+- Deterministic provenance, freshness, and evidence-consistency checks added.
+- Local setup and test instructions documented.
+- Unit-test source code expanded; not executed.
+- Implementation files read back from GitHub after writes.
 
 ## In progress
 - User review of Phase 1 implementation.
-- Static review of edge cases before any test execution.
+- Authorized local or CI test run (not yet approved).
 - Confirm permitted collection methods for each marketplace before building adapters.
 
 ## Not started
@@ -59,4 +58,4 @@ Phase 1 — core engine and canonical data contract implemented in source; await
 **No workflows or tests have been run.** This is intentional and remains locked pending explicit user approval.
 
 ## Next decision gate
-Review the Phase 1 code and approve the structure. A separate explicit approval is required before the first test run. Source-specific collectors require a separate access review before implementation.
+Review Phase 1 changes and approve a test run separately. Source-specific collectors require a separate access review before implementation.
