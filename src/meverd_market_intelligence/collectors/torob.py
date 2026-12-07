@@ -1,13 +1,13 @@
 """Bounded, read-only adapter for Torob's public product search endpoint.
 
-This adapter records search-card observations only. Seller-offer collection,
-currency verification, and product matching remain separate follow-up work.
+This adapter records bounded search-card and seller-offer observations. Seller prices retain unknown currency/unit until independently verified.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from datetime import datetime, timezone
 from typing import Any
@@ -15,10 +15,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from ..models import EvidenceType, MarketObservation, Quality, RecordType, Source
+from ..models import EvidenceType, MarketObservation, Price, Quality, RecordType, Source
 
 
 SEARCH_URL = "https://api.torob.com/v4/base-product/search/"
+SELLERS_URL = "https://api.torob.com/v4/base-product/sellers/"
 MAX_RESPONSE_BYTES = 1_000_000
 UUID_RE = re.compile(r"/p/([0-9a-fA-F-]{36})(?:/|$)")
 
@@ -129,6 +130,105 @@ def parse_torob(
     return observations
 
 
+def _seller_rows(payload: Any) -> tuple[list[dict[str, Any]], int | None]:
+    if isinstance(payload, list):
+        values, reported_count = payload, None
+    elif isinstance(payload, dict):
+        values = []
+        for key in ("results", "products", "items", "sellers"):
+            candidate = payload.get(key)
+            if isinstance(candidate, list):
+                values = candidate
+                break
+        count = payload.get("count")
+        reported_count = count if isinstance(count, int) and not isinstance(count, bool) else None
+    else:
+        raise TorobRequestError("torob sellers: response root must be an object or array")
+    if any(not isinstance(item, dict) for item in values):
+        raise TorobRequestError("torob sellers: each offer must be an object")
+    return values, reported_count
+
+
+def parse_torob_sellers(
+    payload: Any,
+    *,
+    product_id: str,
+    product_title: str | None = None,
+    product_url: str | None = None,
+    observed_at: datetime | None = None,
+    limit: int = 50,
+) -> list[MarketObservation]:
+    """Map one Torob product's seller offers without assuming currency or unit."""
+    if not isinstance(product_id, str) or not product_id.strip():
+        raise ValueError("product_id is required")
+    if not 1 <= limit <= 50:
+        raise ValueError("limit must be between 1 and 50")
+    timestamp = observed_at or datetime.now(timezone.utc)
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError("observed_at must be timezone-aware")
+    rows, reported_count = _seller_rows(payload)
+    observations = []
+    for index, row in enumerate(rows[:limit]):
+        raw_price = row.get("price")
+        numeric_price = (
+            raw_price if isinstance(raw_price, (int, float))
+            and not isinstance(raw_price, bool)
+            and math.isfinite(float(raw_price))
+            and float(raw_price) >= 0 else None
+        )
+        shop_id = row.get("shop_id")
+        shop_name = row.get("shop_name") or row.get("shop_name2")
+        availability_raw = row.get("availability")
+        if availability_raw is True or availability_raw in ("available", "موجود", "موجود است"):
+            availability = "available"
+        elif availability_raw is False or availability_raw in ("unavailable", "ناموجود"):
+            availability = "unavailable"
+        else:
+            availability = "unknown"
+        issues = []
+        if shop_id is None and not shop_name:
+            issues.append("missing_seller_identity")
+        if raw_price is None:
+            issues.append("missing_seller_price")
+        else:
+            issues.append("torob_seller_price_currency_and_unit_unverified")
+        if row.get("is_price_unreliable") is True:
+            issues.append("source_marks_price_unreliable")
+        seller_key = str(shop_id) if shop_id is not None else str(shop_name or f"row-{index}")
+        raw_seed = json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        identity = f"torob-seller:{product_id}:{seller_key}:{raw_seed}:{timestamp.isoformat()}"
+        observation_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+        observations.append(MarketObservation(
+            observation_id=observation_id,
+            source=Source.TOROB,
+            source_record_id=f"{product_id}:seller:{seller_key}",
+            source_url=product_url if isinstance(product_url, str) else None,
+            observed_at=timestamp,
+            record_type=RecordType.PRODUCT_LISTING,
+            evidence_type=EvidenceType.ASKING_PRICE if numeric_price is not None else EvidenceType.LISTING_PRESENCE,
+            product={
+                "title": product_title,
+                "torob_product_id": product_id,
+                "source_price_raw": raw_price,
+                "source_price_currency_status": "unknown_needs_manual_confirmation",
+                "source_price_unit_status": "unknown_needs_manual_confirmation",
+                "seller_offer_count_reported": reported_count,
+            },
+            seller={
+                "id": shop_id,
+                "name": shop_name,
+                "availability_raw": availability_raw,
+                "price_unreliable": bool(row.get("is_price_unreliable", False)),
+            },
+            price=Price(numeric_price, "unknown", "asking", str(raw_price)) if numeric_price is not None else None,
+            availability=availability,
+            quality=Quality(grade="unrated", issues=tuple(issues)),
+            collection={"provider": "Torob", "adapter": "torob_public_seller_offers"},
+            raw=row,
+        ))
+    return observations
+
+
 class TorobClient:
     """One bounded GET request to Torob search; no seller-page fan-out."""
 
@@ -174,3 +274,47 @@ class TorobClient:
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise TorobRequestError("torob: response was not valid UTF-8 JSON") from exc
         return parse_torob(payload, limit=limit)
+
+    def sellers(
+        self,
+        product_id: str,
+        *,
+        product_title: str | None = None,
+        product_url: str | None = None,
+        limit: int = 50,
+    ) -> list[MarketObservation]:
+        """Fetch one bounded seller-offer response for a Torob product key."""
+        if not isinstance(product_id, str) or not product_id.strip():
+            raise ValueError("product_id must be a non-empty string")
+        if not 1 <= limit <= 50:
+            raise ValueError("limit must be between 1 and 50")
+        url = SELLERS_URL + "?" + urlencode({
+            "prk": product_id.strip(),
+            "list_type": "products_info",
+        })
+        request = Request(url, headers={
+            "Accept": "application/json",
+            "User-Agent": "MEVERD-Market-Intelligence/0.1 (read-only)",
+        })
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                raw = response.read(self.max_response_bytes + 1)
+        except HTTPError as exc:
+            raise TorobRequestError(f"torob sellers: HTTP {exc.code}") from exc
+        except (URLError, TimeoutError, OSError) as exc:
+            raise TorobRequestError(f"torob sellers: request failed: {exc}") from exc
+        if len(raw) > self.max_response_bytes:
+            raise TorobRequestError(
+                f"torob sellers: response exceeded {self.max_response_bytes} bytes"
+            )
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise TorobRequestError("torob sellers: response was not valid UTF-8 JSON") from exc
+        return parse_torob_sellers(
+            payload,
+            product_id=product_id,
+            product_title=product_title,
+            product_url=product_url,
+            limit=limit,
+        )

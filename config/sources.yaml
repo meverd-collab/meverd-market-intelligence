@@ -3,13 +3,13 @@ version: 1
 sources:
   - id: torob
     display_name: Torob
-    status: public_search_adapter_implemented
+    status: search_and_seller_adapters_implemented_unverified
     access_method: torob_public_json_search_endpoint
-    allowed_scope: bounded public product search observations only, subject to current source rules
+    allowed_scope: bounded public product search and one seller-offer page per approved probe, subject to current source rules
     collector_enabled: false
     notes:
       - Search endpoint is technically reachable based on prior approved probes.
-      - Current adapter records search cards only; seller-offer collection is a separate stage.
+      - Seller-offer adapter is implemented for one product page per approved probe; endpoint response and commercial-use permission still require validation.
       - Search-card price currency and sale unit remain unverified and are preserved as raw values.
       - Search results and seller counts are not verified sales or demand.
 
@@ -44,6 +44,6 @@ global_controls:
   manual_probe_enabled: true
   production_collection_enabled: false
   scheduled_collection_enabled: false
-  max_requests_per_manual_probe: 3
+  max_requests_per_manual_probe: 4
   stop_switch: true
   secrets_in_repository: forbidden

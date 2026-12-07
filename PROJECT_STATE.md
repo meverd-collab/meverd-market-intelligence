@@ -4,7 +4,7 @@
 Build a lightweight, evidence-first market intelligence engine for Iranian marketplaces. It collects permitted public observations, normalizes them, links comparable products, tracks changes, and produces auditable opportunity signals for MEVERD.
 
 ## Current source scope
-- Torob — bounded native public search adapter implemented; seller-offer collection remains separate.
+- Torob — bounded native public search and seller-offer adapters implemented; seller endpoint validation remains pending.
 - Digikala — NestAPI search adapter implemented; previous approved probe returned HTTP 200 and product JSON.
 - Basalam — NestAPI search adapter implemented; previous approved probe returned HTTP 200 and product JSON.
 - Divar — excluded from the current source scope and validation workflow.
@@ -27,24 +27,27 @@ Build a lightweight, evidence-first market intelligence engine for Iranian marke
 
 ## Implemented in this change
 - Read-only Torob search adapter: one GET request, maximum five search cards, 20-second timeout, 1 MB response cap.
+- Read-only Torob seller-offer adapter: one seller-page GET per product key, maximum 50 parsed offers, 20-second timeout, 1 MB response cap; seller price currency/unit remain unknown.
 - Torob search-card price retained as raw source data; no unverified currency conversion or normalized price quote.
 - Read-only NestAPI adapters for Digikala and Basalam.
 - Canonical mapping into MarketObservation.
+- Conservative cross-source pair matcher for Torob, Digikala, and Basalam; numeric specification, explicit color, brand, and variant conflicts block a candidate.
+- Price-comparison gate requires high-confidence identity plus matching explicitly known currency; Torob unknown-currency offers remain excluded.
 - Offline fixture tests for all adapters.
-- Validation workflow runs offline tests, then one bounded request per source (three requests total).
+- Manual validation workflow runs offline tests, then at most four requests: Torob search, one Torob seller page, Digikala search, and Basalam search.
 - Divar removed from current source registry and workflow.
 
 ## Still disabled / not yet validated
 - Production collection and scheduling.
-- Torob seller-offer integration into this package.
+- Live validation of the Torob seller endpoint; current implementation is not yet probe-verified.
 - Persistent storage and price history.
-- Cross-source product identity matching and deduplication.
+- Persistent product identity catalog and reviewed SKU-level deduplication; current matcher emits pair candidates only and never auto-merges.
 - Opportunity scoring and MEVERD manager integrations.
 - Commercial reuse permissions and long-term provider availability.
 
 ## Next steps
-1. Review the Torob adapter and offline tests.
-2. Run the bounded three-source workflow only after explicit approval.
-3. Inspect real Torob results and cross-check a sample against visible Torob product pages.
-4. Verify Torob price currency/unit before any price comparison.
-5. Then design seller-offer collection, matching, deduplication, and persistence.
+1. Obtain explicit approval for the manual validation workflow (offline tests + four bounded read-only requests).
+2. Inspect real Torob seller-offer response and verify field semantics.
+3. Cross-check seller names, availability, and price units against visible Torob pages.
+4. Review cross-source pair candidates and refine thresholds with real examples.
+5. Only then consider reviewed SKU mapping and persistence.

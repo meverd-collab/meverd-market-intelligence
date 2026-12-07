@@ -16,7 +16,7 @@ It requests one search page with a maximum of five results. It records product t
 
 Important limitations:
 - The search-card price currency and sale unit are not confirmed by the endpoint contract used here. The adapter preserves the raw price but deliberately does not convert it into a canonical normalized price.
-- The adapter does not fetch seller offers. The existing experimental Torob seller research implementation in the central company repository is a separate, more expansive flow and requires a separate integration/review.
+- The seller adapter uses the public seller endpoint with a product key and requests one seller-offer page per product. Each manual validation is limited to one Torob search plus one seller-page request. Up to 50 returned offer rows are normalized. Seller identity, raw price, availability, source reliability flag, and raw payload are preserved. Numeric seller prices are stored with currency=unknown until independently confirmed. This is a technical adapter, not confirmation of official API support or commercial-use permission.
 - Search-result presence does not prove a sale, demand, or stock availability.
 
 ## Digikala and Basalam
@@ -29,7 +29,7 @@ The validation workflow:
 3. Sends one read-only request to Digikala and one to Basalam.
 4. Reports each source independently and fails the run if any source fails.
 
-Maximum: three source requests per manual probe. No retries, pagination loops, login, cookies, proxies, browser automation, stealth, or access-control bypass.
+Maximum: four read-only requests per manual probe: Torob search, one Torob seller page, Digikala search, and Basalam search. No retries, pagination loops, login, cookies, proxies, browser automation, stealth, or access-control bypass.
 
 ## Governance
 Production collection and scheduling remain disabled. The workflow is pull-request validation and manual dispatch only. Run only with explicit user approval. GitHub-hosted execution consumes Actions minutes.

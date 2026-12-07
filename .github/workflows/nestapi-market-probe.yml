@@ -1,12 +1,10 @@
 name: Marketplace Sources Read-only Validation
 
 on:
-  push:
-    branches: [integrations/torob-digikala-basalam]
   workflow_dispatch:
     inputs:
       query:
-        description: "Single read-only query sent to Torob, Digikala, and Basalam"
+        description: "Single read-only query sent to Torob search + one seller page, Digikala, and Basalam"
         required: true
         default: "چسب پهن"
         type: string
@@ -43,6 +41,7 @@ jobs:
         run: |
           python - <<'PY'
           import os
+          from meverd_market_intelligence import match_across_sources
           from meverd_market_intelligence.collectors import NestApiClient, TorobClient
 
           query = os.environ["SEARCH_QUERY"].strip()
@@ -50,15 +49,38 @@ jobs:
               raise SystemExit("SEARCH_QUERY_EMPTY")
 
           failures = []
+          observations = []
           print("MARKET_PROBE=START")
           print("QUERY=" + query)
 
           try:
-              rows = TorobClient(timeout=20.0).search(query, limit=5)
-              print(f"SOURCE=torob STATUS=OK RECORDS={len(rows)}")
+              torob = TorobClient(timeout=20.0)
+              rows = torob.search(query, limit=5)
+              observations.extend(rows)
+              print(f"SOURCE=torob_search STATUS=OK RECORDS={len(rows)}")
               for row in rows[:3]:
                   title = (row.product or {}).get("title") or "(title missing)"
                   print(f"ITEM source=torob id={row.source_record_id} title={title[:160]} url={row.source_url} price_currency=unverified")
+              selected = next((row for row in rows if row.source_record_id), None)
+              if selected is None:
+                  raise RuntimeError("no Torob product key available for seller probe")
+              title = (selected.product or {}).get("title")
+              offers = torob.sellers(
+                  selected.source_record_id,
+                  product_title=title,
+                  product_url=selected.source_url,
+                  limit=50,
+              )
+              observations.extend(offers)
+              unique_shops = {
+                  str(item.seller.get("id") or item.seller.get("name")).strip().casefold()
+                  for item in offers
+                  if item.seller and (item.seller.get("id") is not None or item.seller.get("name"))
+              }
+              print(f"SOURCE=torob_sellers STATUS=OK PRODUCT_ID={selected.source_record_id} OFFERS={len(offers)} UNIQUE_SHOPS={len(unique_shops)}")
+              for offer in offers[:3]:
+                  seller = offer.seller or {}
+                  print(f"SELLER name={seller.get('name')} id={seller.get('id')} raw_price={(offer.product or {}).get('source_price_raw')} currency=unverified availability={offer.availability}")
           except Exception as exc:
               failures.append("torob")
               print(f"SOURCE=torob STATUS=FAILED ERROR={type(exc).__name__}: {exc}")
@@ -67,6 +89,7 @@ jobs:
           for source in ("digikala", "basalam"):
               try:
                   rows = client.search(source, query, limit=5)
+                  observations.extend(rows)
                   print(f"SOURCE={source} STATUS=OK RECORDS={len(rows)}")
                   for row in rows[:3]:
                       title = (row.product or {}).get("title") or "(title missing)"
@@ -79,6 +102,28 @@ jobs:
 
           print("MARKET_PROBE=COMPLETE")
           print("SOURCE_FAILURES=" + str(len(failures)))
+          if not failures:
+              matchable_observations = [
+                  item for item in observations
+                  if not (
+                      item.collection
+                      and item.collection.get("adapter") == "torob_public_seller_offers"
+                  )
+              ]
+              matches = match_across_sources(matchable_observations)
+              print("CROSS_SOURCE_MATCH_CANDIDATES=" + str(len(matches)))
+              for match in matches[:10]:
+                  print(
+                      "MATCH status={status} score={score} left={left}:{left_id} right={right}:{right_id} price_comparable={price}".format(
+                          status=match["status"],
+                          score=match["similarity_score"],
+                          left=match["left_source"],
+                          left_id=match["left_observation_id"],
+                          right=match["right_source"],
+                          right_id=match["right_observation_id"],
+                          price=match["price_comparison_allowed"],
+                      )
+                  )
           if failures:
               raise SystemExit("ONE_OR_MORE_SOURCES_FAILED: " + ",".join(failures))
           print("MARKET_PROBE_STATUS=ALL_THREE_SOURCES_RETURNED_VALID_RESULTS")
