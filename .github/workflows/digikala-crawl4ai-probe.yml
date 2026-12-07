@@ -108,9 +108,12 @@ jobs:
                   return
 
               html = getattr(result, "cleaned_html", None) or getattr(result, "html", None) or ""
-              markdown = getattr(result, "markdown", None) or ""
+              markdown_result = getattr(result, "markdown", None)
+              markdown_text = getattr(markdown_result, "raw_markdown", "") if markdown_result else ""
+              if isinstance(markdown_result, str):
+                  markdown_text = markdown_result
               print(f"CLEANED_HTML_CHARS={len(html)}")
-              print(f"MARKDOWN_CHARS={len(markdown)}")
+              print(f"MARKDOWN_CHARS={len(markdown_text)}")
 
               if len(html) > MAX_HTML_CHARS_TO_PARSE:
                   print("RESULT=HTML_PARSE_LIMIT_EXCEEDED")
