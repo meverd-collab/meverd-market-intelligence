@@ -39,16 +39,18 @@ Phase 1 — core engine and canonical data contract implemented in source; await
 - Deterministic provenance, freshness, and evidence-consistency checks added.
 - Local setup and test instructions documented.
 - Unit-test source code expanded; not executed.
-- Implementation files read back from GitHub after writes.
+- Divar official Kenar Finder API route and SEARCH_POST permission identified from the Divar-maintained Python SDK.
+- Divar access review documented; credential and exact request-model inspection remain prerequisites.
 
 ## In progress
 - User review of Phase 1 implementation.
 - Authorized local or CI test run (not yet approved).
-- Confirm permitted collection methods for each marketplace before building adapters.
-- Digikala: bounded manual-only read-only probe prepared on a feature branch; no run has been triggered. Candidate search/detail routes and verification checklist are documented in docs/DIGIKALA_ACCESS_REVIEW.md.
+- Divar: official Kenar API credential prerequisite and request-schema validation.
+- Digikala: bounded manual-only read-only probe prepared; redirect loop observed at DigiCDN Edge. No production collector enabled.
+- Confirm permitted collection methods for remaining marketplaces before building adapters.
 
 ## Not started
-- Production source collectors (including Digikala; probe only is prepared).
+- Production source collectors (including Divar and Digikala).
 - Product identity matching across marketplaces.
 - Price history storage.
 - Opportunity scoring.
@@ -56,7 +58,7 @@ Phase 1 — core engine and canonical data contract implemented in source; await
 - Any automated workflow or scheduled execution.
 
 ## Current execution status
-**No workflow has been triggered from this Digikala feature branch.** The new diagnostic workflow is manual-only; no run, scheduled collection, or production collector has been enabled.
+No Divar workflow has been created or run. No Divar API request has been made by this project. All collectors remain disabled; global stop switch remains enabled.
 
 ## Next decision gate
-Review Phase 1 changes and approve a test run separately. Source-specific collectors require a separate access review before implementation.
+Obtain a Divar Kenar API key with only SEARCH_POST permission through the official developer panel, inspect the exact FinderSearchPostsV2Request model, then prepare a bounded manual-only probe for separate user review and run approval.
