@@ -75,6 +75,8 @@ def _conflicts(left: str, right: str) -> list[str]:
     left_specs, right_specs = _specs(left), _specs(right)
     if left_specs and right_specs and left_specs != right_specs:
         conflicts.append("numeric_specification_conflict")
+    elif bool(left_specs) != bool(right_specs):
+        conflicts.append("specification_missing_on_one_side")
     left_colors = set(left.split()) & _COLORS
     right_colors = set(right.split()) & _COLORS
     if left_colors and right_colors and left_colors.isdisjoint(right_colors):
