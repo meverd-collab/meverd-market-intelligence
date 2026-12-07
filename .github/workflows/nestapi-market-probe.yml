@@ -1,8 +1,6 @@
 name: Marketplace Sources Read-only Validation
 
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
       query:
