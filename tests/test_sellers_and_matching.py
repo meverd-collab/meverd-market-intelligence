@@ -109,6 +109,13 @@ class CrossSourceMatchingTests(unittest.TestCase):
         self.assertIn("numeric_specification_conflict", result["conflicts"])
         self.assertFalse(result["price_comparison_allowed"])
 
+    def test_missing_specification_on_one_side_blocks_candidate(self):
+        left = observation(Source.TOROB, "چسب پهن ۵ سانتی", "torob-spec")
+        right = observation(Source.DIGIKALA, "چسب پهن", "dk-no-spec")
+        result = compare_product_pair(left, right)
+        self.assertEqual(result["status"], "rejected_conflict")
+        self.assertIn("specification_missing_on_one_side", result["conflicts"])
+
     def test_color_conflict_rejects_match(self):
         left = observation(Source.TOROB, "چسب پهن قرمز ۵ سانتی", "torob-3")
         right = observation(Source.BASALAM, "چسب پهن شفاف ۵ سانتی", "bs-3")
