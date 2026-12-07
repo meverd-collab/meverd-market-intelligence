@@ -25,7 +25,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "pip"
 
       - name: Install pinned Crawl4AI and Chromium
         run: |
@@ -172,7 +171,7 @@ jobs:
                   if len(product_candidates) >= MAX_PRODUCTS_TO_REPORT:
                       break
 
-              print(f"PRODUCT_LINK_COUNT={len(seen)}")
+              print(f"UNIQUE_PRODUCT_LINKS_SCANNED_BEFORE_LIMIT={len(seen)}")
               print(f"PRODUCT_CANDIDATES_REPORTED={len(product_candidates)}")
               print("PRODUCT_CANDIDATES_BEGIN")
               print(json.dumps(product_candidates, ensure_ascii=False, indent=2))
