@@ -103,7 +103,14 @@ jobs:
           print("MARKET_PROBE=COMPLETE")
           print("SOURCE_FAILURES=" + str(len(failures)))
           if not failures:
-              matches = match_across_sources(observations)
+              matchable_observations = [
+                  item for item in observations
+                  if not (
+                      item.collection
+                      and item.collection.get("adapter") == "torob_public_seller_offers"
+                  )
+              ]
+              matches = match_across_sources(matchable_observations)
               print("CROSS_SOURCE_MATCH_CANDIDATES=" + str(len(matches)))
               for match in matches[:10]:
                   print(
