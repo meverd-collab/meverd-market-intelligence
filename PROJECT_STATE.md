@@ -39,16 +39,19 @@ Phase 1 — core engine and canonical data contract implemented in source; await
 - Deterministic provenance, freshness, and evidence-consistency checks added.
 - Local setup and test instructions documented.
 - Unit-test source code expanded; not executed.
-- Implementation files read back from GitHub after writes.
+- Divar official Kenar Finder API route, X-API-Key authentication, and SEARCH_POST permission identified from the Divar-maintained Python SDK.
+- Divar Finder request model inspected; documented fields are category, city, districts, and structured query filters. No free-text keyword field is documented.
+- Divar access review added, including the general-merchandise search limitation.
 
 ## In progress
 - User review of Phase 1 implementation.
 - Authorized local or CI test run (not yet approved).
-- Confirm permitted collection methods for each marketplace before building adapters.
-- Digikala: bounded manual-only read-only probe prepared on a feature branch; no run has been triggered. Candidate search/detail routes and verification checklist are documented in docs/DIGIKALA_ACCESS_REVIEW.md.
+- Divar: obtain an authorized Kenar API key and confirm category coverage for the intended product-search use case.
+- Digikala: bounded manual-only read-only probe prepared; redirect loop observed at DigiCDN Edge. No production collector enabled.
+- Confirm permitted collection methods for remaining marketplaces before building adapters.
 
 ## Not started
-- Production source collectors (including Digikala; probe only is prepared).
+- Production source collectors (including Divar and Digikala).
 - Product identity matching across marketplaces.
 - Price history storage.
 - Opportunity scoring.
@@ -56,7 +59,7 @@ Phase 1 — core engine and canonical data contract implemented in source; await
 - Any automated workflow or scheduled execution.
 
 ## Current execution status
-**No workflow has been triggered from this Digikala feature branch.** The new diagnostic workflow is manual-only; no run, scheduled collection, or production collector has been enabled.
+No Divar workflow has been created or run. No Divar API request has been made by this project. All collectors remain disabled; global stop switch remains enabled.
 
 ## Next decision gate
-Review Phase 1 changes and approve a test run separately. Source-specific collectors require a separate access review before implementation.
+Create a Divar Kenar application and API key with only SEARCH_POST permission, store the key as a repository secret (never in source/chat), and confirm whether the authorized Finder API supports the categories MEVERD needs. Only then prepare a bounded manual-only probe for separate review and explicit run approval.

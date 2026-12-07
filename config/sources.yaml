@@ -13,13 +13,16 @@ sources:
 
   - id: divar
     display_name: Divar
-    status: pending_access_review
-    access_method: unverified
-    allowed_scope: public classified observations only, subject to current source rules
+    status: official_api_access_reviewed_credentials_pending
+    access_method: official_kenar_open_platform_api
+    allowed_scope: published public classified observations returned by the authorized Finder search API
     collector_enabled: false
     notes:
-      - Verify current terms and permitted access method before implementation.
-      - Classified listings are not verified sales or proof of demand.
+      - Official Divar Kenar Python SDK documents POST /v2/open-platform/finder/post on https://open-api.divar.ir.
+      - Search requires an API key with SEARCH_POST permission; send it in the X-API-Key header.
+      - A user-created Kenar application and API key are required before any probe; never commit the key.
+      - The bounded manual probe is not a production collector and must not run until the user separately approves it.
+      - Search results are listings ordered by last modification, not verified sales or proof of demand.
 
   - id: digikala
     display_name: Digikala
