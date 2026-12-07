@@ -1,7 +1,6 @@
 """Bounded, read-only adapter for Torob's public product search endpoint.
 
-This adapter records search-card observations only. Seller-offer collection,
-currency verification, and product matching remain separate follow-up work.
+This adapter records bounded search-card and seller-offer observations. Seller prices retain unknown currency/unit until independently verified.
 """
 
 from __future__ import annotations
