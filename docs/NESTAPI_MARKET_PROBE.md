@@ -1,38 +1,26 @@
-# NestAPI market-source probe
+# NestAPI market-source validation
 
-## Purpose
+## Scope
+This workflow validates only two NestAPI search endpoints:
+- Digikala: /apis-1/search-digikala
+- Basalam: /apis-1/search-basalam
 
-A bounded, read-only diagnostic of NestAPI's documented search endpoints for:
-- Digikala: `/apis-1/search-digikala`
-- Basalam: `/apis-1/search-basalam`
-- Divar: `/apis-1/search-divar`
+Divar has been removed from the current source scope and this workflow. Torob remains a separate integration path.
 
-## Execution controls
+## Execution
+- Runs on pull requests targeting main and by manual workflow dispatch.
+- Executes the offline Python unit-test suite first.
+- Sends one GET request to each source using the same single query.
+- Uses 20-second request timeouts and a 1 MB maximum response size per source.
+- Digikala requests up to five products; Basalam reads only its first page.
+- Attempts both sources even if one fails, then reports a failed/partial result.
+- No schedule, pagination loop, retry, authentication, cookies, proxy, browser automation, stealth, or access-control bypass.
+- No persistent writes or external business actions.
 
-- Manual `workflow_dispatch` only; no schedule, push, pull-request, or automatic trigger.
-- Exactly one query per source (three requests total), sequentially, with a one-second pause.
-- Maximum five Digikala results, first Basalam page, maximum five Divar ads.
-- Five-minute job timeout; 25-second request timeout.
-- No login, cookies, tokens, proxies, browser automation, stealth, anti-bot bypass, pagination loop, or external actions.
-- Only a small response sample and field names are printed for schema inspection.
-- No production collection, persistence, price-history ingestion, or opportunity scoring is enabled.
+## Interpretation
+A successful response confirms only that NestAPI returned parseable product observations for that query. It does not prove complete coverage, product identity equivalence across sources, sales, demand, commercial-use permission, an SLA, or production readiness.
 
-## What this probe can establish
+Displayed prices remain asking prices. Missing IDs, URLs, and price fields are preserved as quality issues rather than fabricated.
 
-It can establish whether NestAPI currently responds, whether each upstream search endpoint returns usable JSON, and which fields are actually present in the returned records.
-
-It does **not** establish completeness, accuracy, freshness, permission for commercial reuse, stability, or that listed items represent sales/demand. These require separate validation.
-
-## Cost and approval
-
-The workflow uses one GitHub-hosted runner job and makes at most three HTTP requests to NestAPI. It is not scheduled. Do not run it without explicit user approval. NestAPI currently describes its APIs as free, but that is the provider's statement and does not guarantee availability or an SLA.
-
-## Integration decision gate
-
-Do not replace the existing source adapters or enable automated collection until:
-1. Live responses are inspected for all three sources.
-2. Product/ad titles, IDs, prices, currency, URLs, seller/vendor fields, location, and timestamps are mapped only where actually present.
-3. At least one query is cross-checked against the corresponding public source pages.
-4. Rate limits, upstream terms, and commercial-use permission are clarified.
-
-Torob is not included: no Torob search adapter was found in the published NestAPI service catalogue during this review. Keep the existing Torob path separate.
+## Operational status
+The adapters are implemented, but production collection and scheduling remain disabled. Run this workflow only with explicit user approval. GitHub-hosted execution consumes Actions minutes.
