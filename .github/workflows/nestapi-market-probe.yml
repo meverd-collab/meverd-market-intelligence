@@ -110,6 +110,8 @@ jobs:
 
           print("\nNESTAPI_PROBE=COMPLETE")
           print("SOURCE_FAILURES=" + str(failures))
-          # A source-level failure is recorded, not hidden. Keep the probe run
-          # green so all three independent endpoints are inspected.
+          if failures:
+              print("NESTAPI_PROBE_STATUS=FAILED_OR_PARTIAL")
+              raise SystemExit(1)
+          print("NESTAPI_PROBE_STATUS=ALL_ENDPOINTS_RETURNED_VALID_SUCCESS_JSON")
           PY
