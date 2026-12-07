@@ -1,0 +1,115 @@
+name: NestAPI Market Sources Read-only Probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: "Search term (one query sent to each source)"
+        required: true
+        default: "چسب پهن"
+        type: string
+      divar_city:
+        description: "Divar city slug or Persian city name"
+        required: true
+        default: "tehran"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nestapi-market-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe three documented NestAPI market endpoints (read-only)
+        env:
+          SEARCH_QUERY: ${{ inputs.query }}
+          DIVAR_CITY: ${{ inputs.divar_city }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.parse
+          import urllib.request
+          import urllib.error
+
+          query = os.environ["SEARCH_QUERY"].strip()
+          city = os.environ["DIVAR_CITY"].strip()
+          if not query:
+              raise SystemExit("SEARCH_QUERY_EMPTY")
+
+          targets = [
+              ("digikala", "https://open.nestapi.ir/apis-1/search-digikala",
+               {"q": query, "limit": "5"}),
+              ("basalam", "https://open.nestapi.ir/apis-1/search-basalam",
+               {"q": query, "page": "1"}),
+              ("divar", "https://open.nestapi.ir/apis-1/search-divar",
+               {"q": query, "city": city, "limit": "5"}),
+          ]
+
+          def summarize(value):
+              if isinstance(value, dict):
+                  return {"type": "object", "keys": list(value.keys())[:40],
+                          "sample": json.dumps(value, ensure_ascii=False)[:3500]}
+              if isinstance(value, list):
+                  first = value[0] if value else None
+                  return {"type": "array", "count": len(value),
+                          "first_item_keys": list(first.keys())[:40] if isinstance(first, dict) else None,
+                          "first_item": json.dumps(first, ensure_ascii=False)[:2500] if first is not None else None}
+              return {"type": type(value).__name__, "sample": str(value)[:1000]}
+
+          print("NESTAPI_PROBE=START")
+          print("QUERY=" + query)
+          print("DIVAR_CITY=" + city)
+
+          failures = 0
+          for name, base, params in targets:
+              url = base + "?" + urllib.parse.urlencode(params)
+              req = urllib.request.Request(url, headers={
+                  "Accept": "application/json",
+                  "User-Agent": "MEVERD-Market-Intelligence-ReadOnly-Probe/1.0"
+              })
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as response:
+                      status = response.status
+                      raw = response.read(1_000_000)
+                      text = raw.decode("utf-8", "replace")
+                  print(f"\nSOURCE={name} HTTP_STATUS={status} RESPONSE_BYTES={len(raw)}")
+                  try:
+                      payload = json.loads(text)
+                  except Exception:
+                      failures += 1
+                      print("JSON_PARSE=FAILED BODY_SAMPLE=" + text[:1200])
+                      continue
+                  print("SUCCESS_FIELD=" + str(payload.get("success") if isinstance(payload, dict) else "missing"))
+                  if isinstance(payload, dict):
+                      print("ROOT_KEYS=" + json.dumps(list(payload.keys()), ensure_ascii=False))
+                      print("SOURCE_META=" + json.dumps(payload.get("source"), ensure_ascii=False))
+                      if payload.get("success") is False:
+                          print("API_ERROR=" + json.dumps(payload.get("error"), ensure_ascii=False))
+                          failures += 1
+                      else:
+                          print("DATA_SUMMARY=" + json.dumps(summarize(payload.get("data")), ensure_ascii=False))
+                          print("META=" + json.dumps(payload.get("meta"), ensure_ascii=False))
+                  else:
+                      print("DATA_SUMMARY=" + json.dumps(summarize(payload), ensure_ascii=False))
+              except urllib.error.HTTPError as exc:
+                  body = exc.read(1200).decode("utf-8", "replace")
+                  print(f"\nSOURCE={name} HTTP_STATUS={exc.code} HTTP_ERROR_BODY={body}")
+                  failures += 1
+              except Exception as exc:
+                  print(f"\nSOURCE={name} REQUEST_ERROR={type(exc).__name__}: {exc}")
+                  failures += 1
+              time.sleep(1)
+
+          print("\nNESTAPI_PROBE=COMPLETE")
+          print("SOURCE_FAILURES=" + str(failures))
+          # A source-level failure is recorded, not hidden. Keep the probe run
+          # green so all three independent endpoints are inspected.
+          PY
