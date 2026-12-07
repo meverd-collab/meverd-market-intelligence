@@ -1,0 +1,104 @@
+name: Digikala Public Search HTML Probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: "One public Digikala search query"
+        required: true
+        default: "چسب پهن"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: digikala-public-search-html-probe
+  cancel-in-progress: false
+
+jobs:
+  public-search-html:
+    name: One-request public HTML inspection
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fetch public search page once (read-only, no redirect following)
+        env:
+          DIGIKALA_QUERY: ${{ inputs.query }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import urllib.parse
+          import urllib.request
+          import urllib.error
+
+          MAX_BODY = 1_000_000
+          TIMEOUT = 12
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect)
+          query = os.environ.get("DIGIKALA_QUERY", "چسب پهن").strip()
+          if not query or len(query) > 120:
+              raise SystemExit("Invalid query: must contain 1..120 characters")
+
+          url = "https://www.digikala.com/search/?" + urllib.parse.urlencode({"q": query})
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "User-Agent": "Mozilla/5.0 (compatible; MEVERD-readonly-probe/1.0)",
+                  "Accept": "text/html,application/xhtml+xml",
+              },
+              method="GET",
+          )
+
+          print(f"REQUEST_URL={url}")
+          print("HTTP_REQUEST_BUDGET=1")
+          print("REDIRECTS_FOLLOWED=false")
+          print("COOKIES_OR_AUTH=false")
+          print("PROXY_OR_RETRY=false")
+          print("READ_ONLY=true")
+
+          try:
+              with opener.open(request, timeout=TIMEOUT) as response:
+                  body = response.read(MAX_BODY + 1)
+                  print(f"HTTP_STATUS={response.status}")
+                  print(f"CONTENT_TYPE={response.headers.get('Content-Type', '<missing>')}")
+                  print(f"RESPONSE_URL={response.geturl()}")
+                  if len(body) > MAX_BODY:
+                      print("RESULT=BODY_LIMIT_EXCEEDED")
+                      raise SystemExit(0)
+                  html = body.decode("utf-8", errors="replace")
+                  print(f"BODY_BYTES={len(body)}")
+                  title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
+          title = " ".join(title_match.group(1).split())[:240] if title_match else "<missing>"
+                  print(f"HTML_TITLE={title}")
+                  markers = {
+                      "NEXT_DATA": "__NEXT_DATA__",
+                      "INITIAL_STATE": "__INITIAL_STATE__",
+                      "APOLLO_STATE": "__APOLLO_STATE__",
+                      "JSON_LD": 'application/ld+json',
+                      "PRODUCT_SCHEMA": '"@type":"Product"',
+                      "PRODUCT_WORD": "product",
+                      "SEARCH_WORD": "search",
+                  }
+                  for name, marker in markers.items():
+                      print(f"MARKER_{name}={str(marker.lower() in html.lower()).lower()}")
+                  print("RESULT=PUBLIC_HTML_RECEIVED; inspect markers before deciding whether parsing is viable.")
+          except urllib.error.HTTPError as exc:
+              print(f"HTTP_ERROR={exc.code} reason={exc.reason}")
+              if 300 <= exc.code < 400:
+                  location = exc.headers.get("Location", "<missing>")
+                  print(f"REDIRECT_LOCATION={location}")
+                  print(f"REDIRECT_MATCHES_REQUEST={str(location == url).lower()}")
+              for header in ("Server", "Via", "X-Cache", "Date", "Cache-Control"):
+                  value = exc.headers.get(header)
+                  if value is not None:
+                      print(f"RESPONSE_{header.upper().replace('-', '_')}={value[:250]}")
+              print("RESULT=NO_HTML_BODY; no redirect was followed.")
+          except Exception as exc:
+              print(f"ERROR={type(exc).__name__}: {exc}")
+              print("RESULT=REQUEST_FAILED")
+          PY
