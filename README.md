@@ -1,41 +1,35 @@
 # MEVERD Market Intelligence
 
-A lightweight, evidence-first market intelligence core for Iranian marketplaces.
+A lightweight, evidence-first market intelligence engine for Iranian marketplaces.
 
-Initial source targets: Torob, Divar, Digikala, and Basalam. Source adapters remain disabled until their permitted access methods are verified.
+Current source scope: **Torob, Digikala, and Basalam**. Divar is excluded from this project scope.
 
-## Phase 1: core package
+## Core package
 
-Phase 1 provides:
-- A typed, canonical market-observation contract.
+- Canonical market-observation contract.
 - Explicit source, record, evidence, price, and quality types.
 - Persian/Arabic digit normalization and conservative title normalization.
 - Deterministic provenance, freshness, and evidence-consistency checks.
 - JSON Schemas for observations and opportunity candidates.
-- Unit-test source code. Tests have not been run yet.
 
-The core has no runtime third-party dependencies and performs no network calls.
+## Digikala and Basalam adapters
+
+Read-only adapters are implemented for the two verified NestAPI search endpoints:
+
+- Digikala: /apis-1/search-digikala
+- Basalam: /apis-1/search-basalam
+
+The adapters use Python's standard library only, issue one GET request per selected source, cap response size, preserve raw source records, and normalize results into MarketObservation. They do not authenticate, use cookies/proxies, bypass access controls, paginate, or write data to an external system.
+
+NestAPI returned HTTP 200 with product data for the approved test query. This confirms a working test path, not commercial-use permission, an SLA, complete coverage, or production readiness. Production collection remains disabled.
 
 ## Local setup
 
 Requires Python 3.11 or newer.
 
-```bash
-python -m venv .venv
-# Windows:
-.venv\\Scripts\\activate
-# macOS/Linux:
-source .venv/bin/activate
-python -m pip install -e .
-```
-
-To run the unit tests locally after installation:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-No GitHub Actions workflow is enabled or required for this setup. Do not trigger a workflow without explicit user approval.
+    python -m venv .venv
+    python -m pip install -e .
+    python -m unittest discover -s tests -v
 
 ## Data integrity rules
 
@@ -48,6 +42,6 @@ No GitHub Actions workflow is enabled or required for this setup. Do not trigger
 
 ## Governance
 
-All collection is read-only. Source adapters, scheduled collection, and external actions remain disabled pending access review and explicit approval. Every workflow run and merge requires the user's explicit approval.
+All collection is read-only. Production collection and scheduled execution remain disabled. Every workflow run and merge requires explicit user approval.
 
-See [PROJECT_STATE.md](PROJECT_STATE.md), [Phase 1 scope](docs/PHASE_1.md), and [architecture](docs/ARCHITECTURE.md).
+See PROJECT_STATE.md, docs/PHASE_1.md, docs/ARCHITECTURE.md, and docs/NESTAPI_ADAPTERS.md.
