@@ -37,6 +37,14 @@ jobs:
           MAX_DETAILS = 3
           request_count = 0
 
+          # Do not let urllib silently follow a redirect loop. The first
+          # redirect target is logged so the endpoint behavior can be reviewed.
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect)
+
           def get_json(url):
               global request_count
               if request_count >= 1 + MAX_DETAILS:
@@ -47,7 +55,7 @@ jobs:
                   "Accept": "application/json",
               }
               req = urllib.request.Request(url, headers=headers, method="GET")
-              with urllib.request.urlopen(req, timeout=15) as response:
+              with opener.open(req, timeout=15) as response:
                   raw = response.read(MAX_BODY + 1)
                   if len(raw) > MAX_BODY:
                       raise RuntimeError("response_body_limit_exceeded")
@@ -130,6 +138,9 @@ jobs:
                   print("RESULT=Search responded, but product extraction needs schema review.")
           except urllib.error.HTTPError as exc:
               print(f"DIGIKALA_HTTP_ERROR={exc.code} reason={exc.reason}")
+              if 300 <= exc.code < 400:
+                  print(f"DIGIKALA_REDIRECT_LOCATION={exc.headers.get('Location', '<missing>')}")
+                  print("RESULT=Redirect captured without following it; inspect target before changing endpoint behavior.")
               raise
           except Exception as exc:
               print(f"DIGIKALA_TEST_ERROR={type(exc).__name__}: {exc}")
