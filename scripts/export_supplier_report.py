@@ -163,8 +163,8 @@ def build_workbook(input_path, output_path):
         rank.append([x["product"],x["source"],x["seller"],x["seller_id"],x["seller_city"],x["observation_id"],x["url"],
           None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"],x["product_format"]])
         rank.cell(i,13, f'''=IF(OR(A{i}="",C{i}="",O{i}<>"تأییدشده",COUNT(H{i}:L{i})<>5),"",ROUND((H{i}*'وزن‌ها'!$B$2+I{i}*'وزن‌ها'!$B$3+J{i}*'وزن‌ها'!$B$4+K{i}*'وزن‌ها'!$B$5+L{i}*'وزن‌ها'!$B$6)/5*100,1))''')
-        rank.cell(i,14, f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$M$2:$M{end},">"&M{i}))')
-    style(rank); rank.auto_filter.ref=f"A1:P{max(1,len(rank_rows)+1)}"
+        rank.cell(i,14, f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$Q$2:$Q{end},Q{i},$M$2:$M{end},">"&M{i}))')
+    style(rank); rank.auto_filter.ref=f"A1:Q{max(1,len(rank_rows)+1)}"
     rank.conditional_formatting.add(f"M2:M{end}",ColorScaleRule(start_type="num",start_value=0,start_color="F8696B",mid_type="num",mid_value=60,mid_color="FFEB84",end_type="num",end_value=100,end_color="63BE7B"))
     dv=DataValidation(type="decimal",operator="between",formula1="0",formula2="5",allow_blank=True)
     rank.add_data_validation(dv); dv.add(f"H2:L{end}")
@@ -182,7 +182,7 @@ def build_workbook(input_path, output_path):
             ws.append([x["product"],x["source"],x["seller"],x["seller_id"],x["seller_city"],x["observation_id"],x["url"],
               None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"],x["product_format"]])
             ws.cell(i,13,f'''=IF(OR(A{i}="",C{i}="",O{i}<>"تأییدشده",COUNT(H{i}:L{i})<>5),"",ROUND((H{i}*'وزن‌ها'!$B$2+I{i}*'وزن‌ها'!$B$3+J{i}*'وزن‌ها'!$B$4+K{i}*'وزن‌ها'!$B$5+L{i}*'وزن‌ها'!$B$6)/5*100,1))''')
-            ws.cell(i,14,f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{last},A{i},$B$2:$B{last},B{i},$M$2:$M{last},">"&M{i}))')
+            ws.cell(i,14,f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{last},A{i},$B$2:$B{last},B{i},$Q$2:$Q{last},Q{i},$M$2:$M{last},">"&M{i}))')
         style(ws); ws.auto_filter.ref=f"A1:Q{max(1,len(selected_rows)+1)}"
         ws.conditional_formatting.add(f"M2:M{last}",ColorScaleRule(start_type="num",start_value=0,start_color="F8696B",mid_type="num",mid_value=60,mid_color="FFEB84",end_type="num",end_value=100,end_color="63BE7B"))
         scores=DataValidation(type="decimal",operator="between",formula1="0",formula2="5",allow_blank=True)
@@ -197,7 +197,7 @@ def build_workbook(input_path, output_path):
     header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده","نوع عرضه"])
     for x in offer_rows:
         offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"],x["product_format"]])
-    style(offers); offers.auto_filter.ref=f"A1:Y{max(1,len(offer_rows)+1)}"
+    style(offers); offers.auto_filter.ref=f"A1:Z{max(1,len(offer_rows)+1)}"
 
     setup(history,{"A":23,"B":22,"C":20,"D":13,"E":15,"F":12,"G":17,"H":21,"I":28,"J":34,"K":38,"L":20})
     header(history,["محصول","فروشنده","شناسه فروشنده","منبع","قیمت خام","ارز","موجودی","زمان مشاهده","شناسه مشاهده","لینک منبع","هشدار","نوع عرضه"])
@@ -207,7 +207,10 @@ def build_workbook(input_path, output_path):
     for ws in wb.worksheets:
         ws.sheet_properties.pageSetUpPr.fitToPage=True; ws.page_setup.fitToWidth=1; ws.page_setup.fitToHeight=0; ws.page_setup.orientation="landscape"
     out=Path(output_path); out.parent.mkdir(parents=True,exist_ok=True); wb.save(out)
-    return {"observations":len(observations),"seller_offers":len(offer_rows),"rankable_seller_rows":len(rank_rows)}
+    return {"observations":len(observations),"seller_offers":len(offer_rows),"rankable_seller_rows":len(rank_rows),
+            "bulk_supplier_rows":sum(x["product_format"]=="فله" for x in rank_rows),
+            "packaged_supplier_rows":sum(x["product_format"]=="بسته‌بندی‌شده" for x in rank_rows),
+            "unknown_format_supplier_rows":sum(x["product_format"]=="نامشخص" for x in rank_rows)}
 
 def main(argv=None):
     p=argparse.ArgumentParser(description="Export MEVERD supplier report to Persian Excel.")
