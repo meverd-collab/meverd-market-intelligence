@@ -4,18 +4,40 @@
 Build a lightweight, evidence-first market intelligence engine for Iranian marketplaces. It collects permitted public observations, normalizes them, links comparable products, tracks changes, and produces auditable opportunity signals for MEVERD.
 
 ## Current source scope
-- Torob — bounded native public search and seller-offer adapters implemented; manual seller probe succeeded in workflow run 47897868826 (9 offers across 8 shops for the selected product). Seller price currency/unit remain unverified.
-- Digikala — NestAPI search adapter implemented; previous approved probe returned HTTP 200 and product JSON.
-- Basalam — NestAPI search adapter implemented; previous approved probe returned HTTP 200 and product JSON.
-- Divar — excluded from the current source scope and validation workflow.
+- **Torob** — bounded public search and seller-offer adapters implemented and live-probed.
+- **Digikala** — bounded NestAPI search adapter implemented and live-probed.
+- **Basalam** — bounded NestAPI search adapter implemented and live-probed.
+- **Divar** — explicitly excluded from the current source scope and validation workflow.
+
+## Collector phase status
+**Completed with documented limitations** as of the approved manual validation run [47983081770](https://github.com/meverd-collab/meverd-market-intelligence/actions/runs/47983081770).
+
+Verified in that run:
+- All **42/42 offline unit tests passed**.
+- Torob returned 5 search results; the tested UUID product keys produced canonical product URLs.
+- Torob seller probe returned 9 offers across 8 shops for one selected product.
+- Digikala returned 5 results.
+- Basalam returned 25 results on its first page.
+- No source request failures were reported.
+- Query relevance diagnostics and cross-source matching executed. Two cross-source candidates were emitted for manual review (scores 0.675 and 0.6536); neither was automatically merged or price-compared.
+
+This verifies the bounded adapters and the tested code paths. It does **not** establish complete marketplace coverage, stable provider availability, commercial-use permission, sales/demand, or verified price comparability.
+
+## Known limitations and unresolved evidence
+- Torob seller-offer price currency and sale unit remain unverified; raw values must not be treated as normalized quotes.
+- Torob search-card price currency/unit are not independently confirmed.
+- Some Basalam results do not include a source URL; retain source identifiers/raw evidence where available and do not invent URLs.
+- Match candidates are pairwise suggestions, not verified SKU identity. Human review is required; no transitive clustering or auto-merge.
+- The two observed match candidates were not price-comparable.
+- Listing presence, seller count, and asking prices are not proof of completed sales or demand.
+- Commercial reuse permission, provider SLA, long-term availability, and full coverage remain unverified.
 
 ## Non-negotiable data rules
-- A listing, search result, or seller count is not proof of a completed sale or real demand.
-- An advertised price is not a transaction price.
 - Never fabricate prices, sales, demand, market share, costs, or margins.
 - Every observation must retain source identity, source URL or source record identifier when available, collection time, and evidence quality.
 - Missing, stale, conflicting, or weak evidence must be explicitly flagged.
-- Torob search-card price currency and unit remain unknown until independently verified.
+- Keep IRR and IRT distinct; never silently convert Rial and Toman.
+- Asking prices remain distinct from verified transaction prices.
 - No bypassing authentication, CAPTCHAs, rate limits, or other access controls.
 
 ## Governance and execution policy
@@ -23,33 +45,35 @@ Build a lightweight, evidence-first market intelligence engine for Iranian marke
 - No merge without explicit user approval.
 - No workflow, scheduled job, or other project run without explicit user approval.
 - Before a run, disclose its purpose, expected resource consumption, external network activity, and possible side effects.
-- No purchase, payment, account action, or external business commitment is authorized by this project.
+- Production collection and scheduled collection remain disabled.
+- No purchase, payment, account action, seller contact, or external business commitment is authorized by this project.
 
-## Implemented in this change
-- Read-only Torob search adapter: one GET request, maximum five search cards, 20-second timeout, 1 MB response cap.
-- Read-only Torob seller-offer adapter: one seller-page GET per product key, maximum 50 parsed offers, 20-second timeout, 1 MB response cap; seller price currency/unit remain unknown.
-- Torob search-card price retained as raw source data; no unverified currency conversion or normalized price quote.
+## Implemented
+- Canonical MarketObservation model, schemas, normalization, provenance, freshness, and quality checks.
+- Read-only Torob search and bounded seller-offer adapters.
 - Read-only NestAPI adapters for Digikala and Basalam.
-- Canonical mapping into MarketObservation.
-- Conservative cross-source pair matcher for Torob, Digikala, and Basalam; numeric specification, explicit color, brand, and variant conflicts block a candidate. Common Persian tape wording (نواری/پهن) is normalized for matching without altering source titles.
-- Query relevance diagnostics classify each returned listing as high, partial, or low; observations are retained rather than silently discarded.
-- Torob product URLs can be constructed only from UUID-shaped product keys using the public `/p/{uuid}/` pattern; arbitrary/non-UUID keys never receive invented URLs.
-- Price-comparison gate requires high-confidence identity plus matching explicitly known currency; Torob unknown-currency offers remain excluded.
-- Offline fixture tests for all adapters.
-- Manual validation workflow runs offline tests, then at most four requests: Torob search, one Torob seller page, Digikala search, and Basalam search.
-- Divar removed from current source registry and workflow.
+- Conservative cross-source pair matching with specification/brand/color/variant conflict safeguards.
+- Query relevance diagnostics (high/partial/low); results are retained rather than silently discarded.
+- Torob UUID-only canonical product URL fallback; arbitrary/non-UUID keys never receive invented URLs.
+- Currency-gated price-comparison logic; unknown-currency Torob prices are excluded.
+- Offline fixture/unit tests for core logic, adapters, seller parsing, matching, and relevance.
+- Manual validation workflow with offline tests and at most four bounded read-only requests.
+- Divar excluded from source registry and workflow.
 
-## Still disabled / not yet validated
-- Production collection and scheduling.
-- Live revalidation of the new Torob URL fallback and synonym/relevance diagnostics (code changes are not yet run against live sources).
-- Persistent storage and price history.
-- Persistent product identity catalog and reviewed SKU-level deduplication; current matcher emits pair candidates only and never auto-merges.
+## Phase 2 — Market opportunity engine
+The next phase is defined in [docs/PHASE_2.md](docs/PHASE_2.md). Its order is:
+1. Build a reviewable product-identity/SKU mapping layer; ambiguous candidates stay unresolved.
+2. Normalize comparable prices only when currency, unit, package quantity, and product identity are sufficiently verified.
+3. Define timestamped observation history with deduplication and source provenance; keep collection manual and bounded.
+4. Generate explainable opportunity signals only from comparable evidence, with missing inputs and confidence exposed.
+5. Produce a human-review report; no purchase or seller contact.
+
+## Still disabled / not yet implemented
+- Production collection and scheduled execution.
+- Persistent product identity catalog and reviewed SKU-level mapping.
+- Durable observation/price-history storage.
 - Opportunity scoring and MEVERD manager integrations.
-- Commercial reuse permissions and long-term provider availability.
+- Any automated commercial action.
 
-## Next steps
-1. Obtain explicit approval for a new manual validation run (offline tests + four bounded read-only requests).
-2. Verify the canonical Torob product URL fallback and relevance diagnostics against live results.
-3. Cross-check seller names, availability, and price units against visible Torob pages; seller price units remain unknown until confirmed.
-4. Review cross-source pair candidates and refine thresholds with real examples; zero candidates in the last sample was not treated as a failure or forced into a match.
-5. Only then consider reviewed SKU mapping and persistence.
+## Next action
+Start Phase 2 with the product-identity review model and price-comparability contract. Do not enable scheduling or production collection as part of this phase. Any workflow run and merge requires separate explicit user approval.

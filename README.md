@@ -4,6 +4,15 @@ A lightweight, evidence-first market intelligence engine for Iranian marketplace
 
 Current source scope: **Torob, Digikala, and Basalam**. Divar is excluded.
 
+## Collector status
+The bounded, read-only adapters have passed the approved manual validation run [47983081770](https://github.com/meverd-collab/meverd-market-intelligence/actions/runs/47983081770): 42/42 offline unit tests passed, and all three sources returned results. This is a technical validation of the tested paths, not proof of complete coverage, commercial-use permission, demand, or production readiness.
+
+Known limitations:
+- Torob seller price currency and unit remain unverified; raw values are not comparable quotes.
+- Some Basalam records have no source URL.
+- Cross-source matches are review candidates only; no automatic SKU merge.
+- Production collection and scheduled execution remain disabled.
+
 ## Core package
 - Canonical market-observation contract.
 - Isolated read-only adapter for each marketplace.
@@ -14,18 +23,21 @@ Current source scope: **Torob, Digikala, and Basalam**. Divar is excluded.
 ## Marketplace adapters
 
 ### Torob
-Uses the public product search endpoint `/v4/base-product/search/`. One bounded GET request returns up to five search cards. Product key, title, source URL, image, and raw price are preserved.
+Uses the public product search endpoint `/v4/base-product/search/`. Search returns up to five cards per bounded request. Product key, title, source URL (or UUID-derived canonical URL when valid), image, and raw price are preserved.
 
-Torob search-card price currency and sale unit are not independently confirmed by the endpoint contract used here. The adapter therefore does not normalize the raw number into a price quote. Seller-offer collection is implemented as a bounded one-product-page adapter; live validation is pending. Seller prices retain unknown currency/unit until independently verified.
+Torob search-card and seller-offer price currency and sale unit are not independently confirmed. The adapter does not normalize these raw values into comparable price quotes. Seller-offer probing is bounded to one selected product page.
 
 ### Digikala and Basalam
 Use NestAPI public JSON search endpoints:
 - Digikala: `/apis-1/search-digikala`
 - Basalam: `/apis-1/search-basalam`
 
-Both adapters use Python's standard library, one GET request per source, bounded response size and timeout, and preserve raw source records.
+Both adapters use Python's standard library, one GET request per source, bounded response size and timeout, and preserve raw source records. Basalam's provider may return 25 records on its first page even when the probe asks for a smaller display limit.
 
 Technical reachability does not establish commercial-use permission, an SLA, complete coverage, or production readiness.
+
+## Phase 2 — Market opportunity engine
+The next development phase covers reviewable product identity, strict price comparability, timestamped observation history, explainable opportunity signals, and human-review reports. See [docs/PHASE_2.md](docs/PHASE_2.md).
 
 ## Local setup
 Requires Python 3.11 or newer.
@@ -39,10 +51,10 @@ Requires Python 3.11 or newer.
 - Asking prices are not verified transaction prices.
 - Keep IRR and IRT distinct; never silently convert Rial and Toman.
 - Preserve source references, timestamps, and raw observed values.
-- Unknown values remain unknown; they are never replaced with fabricated estimates.
+- Unknown values remain unknown; they are never replaced by fabricated estimates.
 - Do not bypass authentication, CAPTCHAs, rate limits, or other access controls.
 
 ## Governance
 All collection is read-only. Production collection and scheduled execution remain disabled. Every workflow run and merge requires explicit user approval.
 
-Cross-source match suggestions are available through the conservative pair matcher; records are never auto-merged and price comparison requires matching verified currency. See PROJECT_STATE.md, docs/ARCHITECTURE.md, docs/MARKETPLACE_ADAPTERS.md, docs/CROSS_SOURCE_MATCHING.md, and docs/DATA_QUALITY.md.
+Cross-source match suggestions are available through the conservative pair matcher; records are never auto-merged and price comparison requires matching verified currency. See PROJECT_STATE.md, docs/ARCHITECTURE.md, docs/MARKETPLACE_ADAPTERS.md, docs/CROSS_SOURCE_MATCHING.md, docs/DATA_QUALITY.md, and docs/PHASE_2.md.
