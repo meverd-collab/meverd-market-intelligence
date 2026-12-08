@@ -18,16 +18,6 @@ The approved manual validation run [47983081770](https://github.com/meverd-colla
 - **2.3 Observation history:** deterministic in-memory history, source provenance, timestamp separation, and conservative disappearance rules. PR #22 merged; 91/91 tests passed in run [48003331944](https://github.com/meverd-collab/meverd-market-intelligence/actions/runs/48003331944).
 - **2.4 Opportunity signals and ranking:** explainable evidence-readiness score (not profitability), reviewer gate, quote blockers, unknown demand, null unit economics, deterministic ranking. PR #23 merged to main as commit `0d17b7ae0262857ba4ae04d57d7b831e84515d92`; offline run [48004361573](https://github.com/meverd-collab/meverd-market-intelligence/actions/runs/48004361573) passed 107/107 tests.
 
-## Phase 2.5 — unified human-review pipeline
-- Implementation prepared on branch `phase2/opportunity-review-pipeline`.
-- Adds `build_opportunity_review_report()` to connect identity extraction, pairwise suggestions, price normalization, observation history, opportunity evaluation, and deterministic ranking.
-- Requires explicit reviewed groups with confirmed SKU ID, reviewer reference, and rationale before combining observations or normalizing their prices.
-- Unreviewed observations remain separate; overlapping groups and conflicting identifiers are rejected.
-- Pairwise work is bounded and any truncation is reported.
-- Output is JSON-compatible and includes evidence, quote blockers, histories, ranked candidates, and governance flags.
-- No network access, persistent storage, scheduler, auto-merge, or external commercial action.
-- Validation workflow has **not** been run for this branch. No Actions run was triggered.
-
 ## Phase 2.5 — unified human-review pipeline (merged)
 - PR #24 merged to main as commit `39fef5bfe7f284087e451aa8a17425d1b72c4393`.
 - `build_opportunity_review_report()` integrates identity extraction, pairwise suggestions, normalization, observation history, opportunity evaluation, and deterministic ranking.
