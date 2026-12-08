@@ -74,5 +74,13 @@ class SkuIdentityTests(unittest.TestCase):
         compare_sku_identity(left,right)
         self.assertEqual(left.to_dict(),before)
 
+
+    def test_variant_known_on_only_one_side_requires_review(self):
+        left=observation(Source.TOROB,"چسب پهن شفاف ۵ سانتی بسته ۶ عددی","t10",brand="Johnson",model="JB-6")
+        right=observation(Source.BASALAM,"چسب پهن ۵ سانتی بسته ۶ عددی","b10",brand="Johnson",model="JB-6")
+        result=compare_sku_identity(left,right)
+        self.assertEqual(result["status"],"manual_review_required")
+        self.assertIn("variants",result["missing_attributes"])
+
 if __name__ == "__main__":
     unittest.main()
