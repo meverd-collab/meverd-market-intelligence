@@ -1,7 +1,7 @@
 """Conservative, evidence-gated normalization of asking prices.
 
 This module never edits source observations. It converts only explicitly known
-currency and package quantities, and requires a human-confirmed SKU identity.
+currency and package quantities, and requires a human-confirmed SKU identifier.
 """
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ _UNIT_ALIASES = {
     "piece": "piece", "قطعه": "piece", "عدد": "piece",
     "device": "device", "دستگاه": "device",
 }
-_SUPPORTED_PACKAGE_UNITS = frozenset(_UNIT_ALIASES.values())
 
 
 def _explicit_currency(observation: MarketObservation) -> str | None:
@@ -65,18 +64,19 @@ def _decimal_text(value: Decimal) -> str:
 def normalize_comparable_price(
     observation: MarketObservation,
     *,
-    identity_confirmed: bool = False,
+    confirmed_sku_id: str | None = None,
 ) -> dict[str, Any]:
     """Return a per-sellable-unit IRR quote, or explicit blockers.
 
-    identity_confirmed must be supplied only after a human reviewer confirms
-    the exact product/SKU across source records. A similarity candidate is not
-    sufficient. Only asking prices for currently available offers are handled.
+    confirmed_sku_id must be the same reviewer-assigned identifier for every
+    observation whose prices are intended to be compared. A similarity score
+    or strong SKU candidate is not confirmation. Only available asking prices
+    are handled; verified transactions are kept separate.
     """
     blockers: list[str] = []
     price = observation.price
 
-    if not identity_confirmed:
+    if not isinstance(confirmed_sku_id, str) or not confirmed_sku_id.strip():
         blockers.append("sku_identity_not_human_confirmed")
     if price is None or price.amount is None:
         blockers.append("price_amount_missing")
@@ -102,6 +102,7 @@ def normalize_comparable_price(
         "observation_id": observation.observation_id,
         "source": observation.source.value,
         "observed_at": observation.observed_at.isoformat(),
+        "confirmed_sku_id": confirmed_sku_id.strip() if isinstance(confirmed_sku_id, str) and confirmed_sku_id.strip() else None,
         "raw_amount": price.amount if price else None,
         "raw_currency": price.currency if price else None,
         "raw_price_text": price.original_text if price else None,
@@ -125,7 +126,7 @@ def normalize_comparable_price(
         result["blockers"] = ["price_amount_invalid"]
         return result
 
-    # One Toman equals ten Rial. The raw amount/currency remain in the result.
+    # One Toman equals ten Rial. Raw amount and currency remain in the result.
     amount_irr = amount * (Decimal("10") if currency == "IRT" else Decimal("1"))
     per_unit = amount_irr / quantity
     result.update({
@@ -137,4 +138,40 @@ def normalize_comparable_price(
         "sale_unit": unit,
         "currency_conversion": "1 IRT = 10 IRR" if currency == "IRT" else "1 IRR = 1 IRR",
     })
+    return result
+
+
+def compare_normalized_prices(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
+    """Compare two normalized quotes only for the same confirmed SKU and unit."""
+    blockers: list[str] = []
+    if left.get("comparable") is not True or right.get("comparable") is not True:
+        blockers.append("one_or_both_prices_not_comparable")
+    left_sku, right_sku = left.get("confirmed_sku_id"), right.get("confirmed_sku_id")
+    if not left_sku or left_sku != right_sku:
+        blockers.append("confirmed_sku_id_mismatch")
+    if left.get("normalized_currency") != right.get("normalized_currency"):
+        blockers.append("normalized_currency_mismatch")
+    if not left.get("sale_unit") or left.get("sale_unit") != right.get("sale_unit"):
+        blockers.append("sale_unit_mismatch")
+
+    result = {
+        "comparable": not blockers,
+        "blockers": blockers,
+        "confirmed_sku_id": left_sku if left_sku == right_sku else None,
+        "sale_unit": left.get("sale_unit") if left.get("sale_unit") == right.get("sale_unit") else None,
+        "currency": left.get("normalized_currency") if left.get("normalized_currency") == right.get("normalized_currency") else None,
+        "left_price_per_unit": left.get("price_per_unit"),
+        "right_price_per_unit": right.get("price_per_unit"),
+        "left_observation_id": left.get("observation_id"),
+        "right_observation_id": right.get("observation_id"),
+    }
+    if blockers:
+        return result
+
+    left_value = Decimal(str(left["price_per_unit"]))
+    right_value = Decimal(str(right["price_per_unit"]))
+    result["absolute_difference"] = _decimal_text(abs(left_value - right_value))
+    result["lower_asking_price_observation"] = (
+        left.get("observation_id") if left_value <= right_value else right.get("observation_id")
+    )
     return result
