@@ -42,6 +42,9 @@ Implemented phases cover reviewable product identity, strict price comparability
 ## Durable local observation history
 The optional SQLite ledger is implemented with Python's standard library. See [docs/DURABLE_OBSERVATION_STORAGE.md](docs/DURABLE_OBSERVATION_STORAGE.md) for its append-only/idempotent API, persistence limits, and example. GitHub-hosted Actions runners are ephemeral; use a stable local disk or separately approved persistent volume for real retention.
 
+## One-product live trial
+A manual-only, read-only trial runner is prepared for one product query across Torob, Digikala, and Basalam. It stores canonical observations in SQLite and exports a review report. It is not scheduled and requires an explicit YES confirmation before live requests. See [docs/PRODUCT_LIVE_TRIAL.md](docs/PRODUCT_LIVE_TRIAL.md). No live trial has been run yet.
+
 ## Local setup
 Requires Python 3.11 or newer.
 
