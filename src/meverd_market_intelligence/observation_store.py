@@ -19,7 +19,7 @@ SCHEMA_VERSION = "1"
 
 def _canonical_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True,
-                      separators=(",", ":"), allow_nan=False)
+                      separators=(",", ":"), allow_nan=False, default=str)
 
 
 def _observation_from_dict(payload: dict[str, Any]) -> MarketObservation:
@@ -58,13 +58,16 @@ class SQLiteObservationStore:
     """
 
     def __init__(self, database_path: str | Path, *, timeout_seconds: float = 10.0):
-        self.database_path = str(database_path)
-        if not self.database_path:
+        raw_path = str(database_path)
+        if not raw_path:
             raise ValueError("database_path_required")
+        self.database_path = (
+            raw_path if raw_path == ":memory:" else str(Path(raw_path).expanduser())
+        )
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds_must_be_positive")
         if self.database_path != ":memory:":
-            Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+            Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._connection = sqlite3.connect(
             self.database_path, timeout=timeout_seconds, isolation_level=None,
         )
@@ -119,6 +122,7 @@ class SQLiteObservationStore:
         items = list(observations)
         prepared: list[tuple[MarketObservation, str, str]] = []
         batch_ids: dict[str, str] = {}
+        batch_duplicates = 0
         for item in items:
             if not isinstance(item, MarketObservation):
                 raise TypeError("store_accepts_MarketObservation_instances_only")
@@ -130,9 +134,11 @@ class SQLiteObservationStore:
             if previous is None:
                 prepared.append((item, payload_json, digest))
                 batch_ids[item.observation_id] = digest
+            else:
+                batch_duplicates += 1
 
         inserted = 0
-        duplicates = 0
+        duplicates = batch_duplicates
         self._connection.execute("BEGIN IMMEDIATE")
         try:
             for item, payload_json, digest in prepared:
