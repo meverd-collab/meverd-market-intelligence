@@ -72,6 +72,7 @@ class SQLiteObservationStoreTests(unittest.TestCase):
             with SQLiteObservationStore(Path(directory) / "db.sqlite3") as store:
                 result = store.append_observations([item, item])
                 self.assertEqual(result["inserted"], 1)
+                self.assertEqual(result["duplicates"], 1)
                 self.assertEqual(store.count(), 1)
 
     def test_batch_is_atomic_when_later_item_conflicts(self):
