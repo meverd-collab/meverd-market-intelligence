@@ -129,21 +129,21 @@ def build_workbook(input_path, output_path):
     for i,x in enumerate(rank_rows,start=2):
         rank.append([x["product"],x["source"],x["seller"],x["seller_id"],x["seller_city"],x["observation_id"],x["url"],
           None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"]])
-        rank.cell(i,12, f'''=IF(OR(A{i}="",C{i}="",N{i}<>"تأییدشده",COUNT(G{i}:K{i})<>5),"",ROUND((G{i}*'وزن‌ها'!$B$2+H{i}*'وزن‌ها'!$B$3+I{i}*'وزن‌ها'!$B$4+J{i}*'وزن‌ها'!$B$5+K{i}*'وزن‌ها'!$B$6)/5*100,1))''')
-        rank.cell(i,13, f'=IF(L{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$L$2:$L{end},">"&L{i}))')
-    style(rank); rank.auto_filter.ref=f"A1:O{max(1,len(rank_rows)+1)}"
-    rank.conditional_formatting.add(f"L2:L{end}",ColorScaleRule(start_type="num",start_value=0,start_color="F8696B",mid_type="num",mid_value=60,mid_color="FFEB84",end_type="num",end_value=100,end_color="63BE7B"))
+        rank.cell(i,13, f'''=IF(OR(A{i}="",C{i}="",O{i}<>"تأییدشده",COUNT(H{i}:L{i})<>5),"",ROUND((H{i}*'وزن‌ها'!$B$2+I{i}*'وزن‌ها'!$B$3+J{i}*'وزن‌ها'!$B$4+K{i}*'وزن‌ها'!$B$5+L{i}*'وزن‌ها'!$B$6)/5*100,1))''')
+        rank.cell(i,14, f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$M$2:$M{end},">"&M{i}))')
+    style(rank); rank.auto_filter.ref=f"A1:P{max(1,len(rank_rows)+1)}"
+    rank.conditional_formatting.add(f"M2:M{end}",ColorScaleRule(start_type="num",start_value=0,start_color="F8696B",mid_type="num",mid_value=60,mid_color="FFEB84",end_type="num",end_value=100,end_color="63BE7B"))
     dv=DataValidation(type="decimal",operator="between",formula1="0",formula2="5",allow_blank=True)
-    rank.add_data_validation(dv); dv.add(f"G2:K{end}")
+    rank.add_data_validation(dv); dv.add(f"H2:L{end}")
     status=DataValidation(type="list",formula1='"تأییدشده,نیازمند راستی‌آزمایی,ردشده,اطلاعات ناکافی"',allow_blank=True)
-    rank.add_data_validation(status); status.add(f"N2:N{end}")
-    rank["L1"].comment=Comment("بدون تکمیل هر پنج معیار و تأیید وضعیت، رتبه محاسبه نمی‌شود.","MEVERD")
+    rank.add_data_validation(status); status.add(f"O2:O{end}")
+    rank["M1"].comment=Comment("بدون تکمیل هر پنج معیار و تأیید وضعیت، رتبه محاسبه نمی‌شود.","MEVERD")
 
-    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":38})
+    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38})
     header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده"])
     for x in offer_rows:
         offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"]])
-    style(offers); offers.auto_filter.ref=f"A1:U{max(1,len(offer_rows)+1)}"
+    style(offers); offers.auto_filter.ref=f"A1:Y{max(1,len(offer_rows)+1)}"
 
     setup(history,{"A":23,"B":22,"C":20,"D":13,"E":15,"F":12,"G":17,"H":21,"I":28,"J":34,"K":38})
     header(history,["محصول","فروشنده","شناسه فروشنده","منبع","قیمت خام","ارز","موجودی","زمان مشاهده","شناسه مشاهده","لینک منبع","هشدار"])
