@@ -116,7 +116,8 @@ def parse_torob(
             issues.append("torob_search_price_currency_and_unit_unverified")
 
         seed = json.dumps(card, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        identity = f"torob:{product_id or seed}:{timestamp.isoformat()}"
+        payload_digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+        identity = f"torob:{product_id or 'unknown'}:{timestamp.isoformat()}:{payload_digest}"
         observation_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
         observations.append(MarketObservation(
