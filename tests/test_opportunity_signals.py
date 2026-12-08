@@ -3,7 +3,7 @@ import unittest
 
 from meverd_market_intelligence import (
     EvidenceType, MarketObservation, Price, Quality, RecordType, Source,
-    evaluate_opportunity,
+    evaluate_opportunity, rank_opportunities,
 )
 
 NOW = datetime(2026, 12, 8, 8, 0, tzinfo=timezone.utc)
@@ -134,6 +134,27 @@ class OpportunitySignalTests(unittest.TestCase):
     def test_naive_as_of_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "timezone_aware"):
             evaluate_opportunity(self.items, self.quotes, review_decision=REVIEW, as_of=datetime(2026, 12, 8))
+
+    def test_ranking_sorts_by_score_and_stable_candidate_id(self):
+        candidates = [
+            {"candidate_id": "b", "score_type": "evidence_readiness_not_profitability", "readiness_score": 80},
+            {"candidate_id": "a", "score_type": "evidence_readiness_not_profitability", "readiness_score": 80},
+            {"candidate_id": "c", "score_type": "evidence_readiness_not_profitability", "readiness_score": 95},
+        ]
+        ranked = rank_opportunities(candidates)
+        self.assertEqual([x["candidate_id"] for x in ranked], ["c", "a", "b"])
+        self.assertEqual([x["rank"] for x in ranked], [1, 2, 3])
+        self.assertNotIn("rank", candidates[0])
+
+    def test_ranking_rejects_duplicate_candidate_ids(self):
+        item = {"candidate_id": "same", "score_type": "evidence_readiness_not_profitability", "readiness_score": 50}
+        with self.assertRaisesRegex(ValueError, "duplicate_candidate_id"):
+            rank_opportunities([item, item])
+
+    def test_ranking_rejects_non_evidence_score(self):
+        item = {"candidate_id": "x", "score_type": "profitability", "readiness_score": 99}
+        with self.assertRaisesRegex(ValueError, "unsupported_candidate_score_type"):
+            rank_opportunities([item])
 
     def test_duplicate_observation_id_with_conflicting_payload_is_rejected(self):
         changed = obs("o1", "torob", amount=9999)

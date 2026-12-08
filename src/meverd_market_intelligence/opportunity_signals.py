@@ -248,3 +248,29 @@ def evaluate_opportunity(
         },
         "next_action": next_action,
     }
+
+
+def rank_opportunities(candidates: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rank candidate signals by evidence readiness with deterministic tie-breaking."""
+    validated: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            raise TypeError("candidates must contain dictionaries")
+        candidate_id = candidate.get("candidate_id")
+        score = candidate.get("readiness_score")
+        if candidate.get("score_type") != "evidence_readiness_not_profitability":
+            raise ValueError("unsupported_candidate_score_type")
+        if not isinstance(candidate_id, str) or not candidate_id.strip():
+            raise ValueError("candidate_id_required")
+        if candidate_id in seen_ids:
+            raise ValueError("duplicate_candidate_id")
+        seen_ids.add(candidate_id)
+        if isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 100:
+            raise ValueError("readiness_score_must_be_integer_0_to_100")
+        validated.append(dict(candidate))
+    ordered = sorted(validated, key=lambda item: (-item["readiness_score"], item["candidate_id"]))
+    for index, candidate in enumerate(ordered, start=1):
+        candidate["rank"] = index
+        candidate["ranking_rule_version"] = "opportunity-evidence-readiness-ranking-v1"
+    return ordered

@@ -26,7 +26,7 @@ A normalized quote is accepted only when it is marked comparable, belongs to one
 
 This score is deliberately not a profit or opportunity-probability score. A high score only means the evidence is sufficiently complete to justify business review.
 
-## Price dispersion
+Candidates can be ordered with `rank_opportunities(candidates)`. It sorts by readiness score descending, then candidate ID for stable tie-breaking, validates the score contract, rejects duplicate IDs, and returns copies with rank and ranking-rule version. It does not mutate input candidates.\n\n## Price dispersion
 When at least two comparable quotes share the same confirmed SKU, IRR currency, and sale unit, the engine reports minimum/maximum asking price per unit and observed asking-price dispersion. This is not a buy/sell spread, margin, arbitrage opportunity, or expected return. No acquisition cost or logistics assumptions are inserted.
 
 ## Demand and unit economics
