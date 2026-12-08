@@ -1,6 +1,6 @@
 """Offline Persian Excel exporter for MEVERD supplier rankings."""
 from __future__ import annotations
-import argparse, json
+import argparse, json, re
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any
@@ -18,6 +18,59 @@ def load_observations(path: str | Path):
         raise ValueError("input_must_be_observation_array_or_report_with_observations")
     return _txt(data.get("query")), [x for x in data["observations"] if isinstance(x, dict)]
 
+
+_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+def _sale_format(product: dict, title: str) -> str:
+    text = (title or "").translate(_DIGITS).casefold()
+    if any(token in text for token in ("فله", "به صورت فله", "عمده کیلویی", "کیلویی فله")):
+        return "فله"
+    if any(token in text for token in ("بسته", "پاکت", "قوطی", "پک ", "پک-", "کارتن", "جعبه")):
+        return "بسته‌بندی"
+    if product.get("package_quantity") not in (None, ""):
+        return "بسته‌بندی"
+    return "نامشخص"
+
+def _price_per_kg(product: dict, price: dict, title: str, sale_format: str):
+    """Return a per-kg asking price only when mass and currency are explicit."""
+    if price.get("amount") is None or price.get("price_kind") != "asking":
+        return None, None
+    currency = price.get("currency")
+    if currency not in ("IRT", "IRR"):
+        return None, None
+    try:
+        amount = float(price["amount"])
+    except (TypeError, ValueError):
+        return None, None
+    if amount < 0:
+        return None, None
+    text = (title or "").translate(_DIGITS).casefold()
+    mass_kg = None
+    if sale_format == "فله":
+        unit = str(product.get("sale_unit") or "").strip().casefold()
+        if unit in ("kg", "کیلو", "کیلوگرم", "کیلوگرمی", "کیلوگرم‌"):
+            mass_kg = 1.0
+        elif any(t in text for t in ("هر کیلو", "کیلویی", "یک کیلو", "۱ کیلو")):
+            mass_kg = 1.0
+    elif sale_format == "بسته‌بندی":
+        # Explicit package mass from title; do not treat count/pack quantities as weight.
+        match = re.search(r"(?<![0-9])([0-9]+(?:[.,][0-9]+)?)\s*(کیلوگرم|کیلو|گرم|kg|g)(?![a-z])", text)
+        if match:
+            qty = float(match.group(1).replace(",", "."))
+            unit = match.group(2)
+            mass_kg = qty if unit in ("کیلوگرم", "کیلو", "kg") else qty / 1000.0
+        else:
+            try:
+                qty = float(str(product.get("package_quantity")).translate(_DIGITS))
+                unit = str(product.get("package_unit") or product.get("sale_unit") or "").strip().casefold()
+                if qty > 0 and unit in ("kg", "کیلو", "کیلوگرم"): mass_kg = qty
+                elif qty > 0 and unit in ("g", "گرم", "گرمی"): mass_kg = qty / 1000.0
+            except (TypeError, ValueError):
+                pass
+    if not mass_kg or mass_kg <= 0:
+        return None, None
+    return round(amount / mass_kg, 2), currency
+
 def collect_supplier_rows(observations):
     offers, latest = [], OrderedDict()
     for item in observations:
@@ -29,7 +82,7 @@ def collect_supplier_rows(observations):
         raw = item.get("raw") if isinstance(item.get("raw"), dict) else {}
         price = item.get("price") if isinstance(item.get("price"), dict) else {}
         row = {
-            "product": _txt(product.get("title")), "seller": _txt(seller.get("name")),
+            "product": _txt(product.get("title")), "seller_format": _sale_format(product, _txt(product.get("title"))), "seller": _txt(seller.get("name")),
             "seller_id": str(sid).strip(), "seller_city": _txt(seller.get("city")),
             "seller_price_unreliable": seller.get("price_unreliable"),
             "record_type": _txt(item.get("record_type")),
@@ -37,6 +90,8 @@ def collect_supplier_rows(observations):
             "source": _txt(item.get("source")),
             "record_id": _txt(item.get("source_record_id")), "url": _txt(item.get("source_url")) or _txt(raw.get("url")) or _txt(raw.get("web_client_absolute_url")),
             "amount": price.get("amount") if price.get("amount") is not None else product.get("source_price_raw"),
+            "price_per_kg": _price_per_kg(product, price, _txt(product.get("title")), _sale_format(product, _txt(product.get("title"))))[0],
+            "price_per_kg_currency": _price_per_kg(product, price, _txt(product.get("title")), _sale_format(product, _txt(product.get("title"))))[1],
             "currency": _txt(price.get("currency")) or _txt(product.get("source_price_currency_status")) or "نامشخص", "price_kind": _txt(price.get("price_kind")) or "نامشخص",
             "unit": _txt(product.get("sale_unit")) or _txt(product.get("source_price_unit_status")) or "نامشخص",
             "package": str(product.get("package_quantity") or ""),
@@ -52,7 +107,7 @@ def collect_supplier_rows(observations):
                 if isinstance(item.get("quality"), dict) else "",
         }
         offers.append(row)
-        key = (row["product"].casefold(), row["source"].casefold(), row["seller_id"].casefold())
+        key = (row["product"].casefold(), row["source"].casefold(), row["seller_id"].casefold(), row["seller_format"])
         if key not in latest or row["observed"] > latest[key]["observed"]: latest[key] = row
     return offers, list(latest.values())
 
@@ -121,17 +176,17 @@ def build_workbook(input_path, output_path):
     weights["B7"].number_format="0%"
     for c in weights[7]: c.fill=PatternFill("solid",fgColor=pale)
 
-    setup(rank,{"A":24,"B":13,"C":22,"D":21,"E":18,"F":28,"G":35,"H":16,"I":17,"J":16,"K":19,"L":17,"M":17,"N":22,"O":24,"P":40})
+    setup(rank,{"A":24,"B":13,"C":22,"D":21,"E":18,"F":28,"G":35,"H":16,"I":17,"J":16,"K":19,"L":17,"M":17,"N":22,"O":24,"P":40,"Q":16})
     header(rank,["نام محصول","منبع","نام فروشنده","شناسه فروشنده در منبع","شهر فروشنده","شناسه مشاهده","لینک منبع",
       "امتیاز قیمت ۰-۵","امتیاز موجودی ۰-۵","امتیاز اعتبار ۰-۵","امتیاز حمل/شرایط ۰-۵","امتیاز شفافیت ۰-۵",
-      "امتیاز نهایی /۱۰۰","رتبه در محصول و منبع","وضعیت راستی‌آزمایی","شکاف شواهد"])
+      "امتیاز نهایی /۱۰۰","رتبه در محصول و منبع","وضعیت راستی‌آزمایی","شکاف شواهد","نوع عرضه"])
     end=max(2,len(rank_rows)+1)
     for i,x in enumerate(rank_rows,start=2):
         rank.append([x["product"],x["source"],x["seller"],x["seller_id"],x["seller_city"],x["observation_id"],x["url"],
-          None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"]])
+          None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"],x["seller_format"]])
         rank.cell(i,13, f'''=IF(OR(A{i}="",C{i}="",O{i}<>"تأییدشده",COUNT(H{i}:L{i})<>5),"",ROUND((H{i}*'وزن‌ها'!$B$2+I{i}*'وزن‌ها'!$B$3+J{i}*'وزن‌ها'!$B$4+K{i}*'وزن‌ها'!$B$5+L{i}*'وزن‌ها'!$B$6)/5*100,1))''')
-        rank.cell(i,14, f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$M$2:$M{end},">"&M{i}))')
-    style(rank); rank.auto_filter.ref=f"A1:P{max(1,len(rank_rows)+1)}"
+        rank.cell(i,14, f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$Q$2:$Q{end},Q{i},$M$2:$M{end},">"&M{i}))')
+    style(rank); rank.auto_filter.ref=f"A1:Q{max(1,len(rank_rows)+1)}"
     rank.conditional_formatting.add(f"M2:M{end}",ColorScaleRule(start_type="num",start_value=0,start_color="F8696B",mid_type="num",mid_value=60,mid_color="FFEB84",end_type="num",end_value=100,end_color="63BE7B"))
     dv=DataValidation(type="decimal",operator="between",formula1="0",formula2="5",allow_blank=True)
     rank.add_data_validation(dv); dv.add(f"H2:L{end}")
@@ -139,11 +194,11 @@ def build_workbook(input_path, output_path):
     rank.add_data_validation(status); status.add(f"O2:O{end}")
     rank["M1"].comment=Comment("بدون تکمیل هر پنج معیار و تأیید وضعیت، رتبه محاسبه نمی‌شود.","MEVERD")
 
-    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38})
-    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده"])
+    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38,"Z":16,"AA":22,"AB":16})
+    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده","نوع عرضه","قیمت معادل هر کیلو","ارز قیمت هر کیلو"])
     for x in offer_rows:
-        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"]])
-    style(offers); offers.auto_filter.ref=f"A1:Y{max(1,len(offer_rows)+1)}"
+        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"],x["seller_format"],x["price_per_kg"],x["price_per_kg_currency"]])
+    style(offers); offers.auto_filter.ref=f"A1:AB{max(1,len(offer_rows)+1)}"
 
     setup(history,{"A":23,"B":22,"C":20,"D":13,"E":15,"F":12,"G":17,"H":21,"I":28,"J":34,"K":38})
     header(history,["محصول","فروشنده","شناسه فروشنده","منبع","قیمت خام","ارز","موجودی","زمان مشاهده","شناسه مشاهده","لینک منبع","هشدار"])

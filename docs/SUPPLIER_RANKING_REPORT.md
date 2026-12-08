@@ -20,10 +20,12 @@ Input may be the trial `report.json` object (with an `observations` array) or `o
 4. **وزن‌ها** — editable proposed weights.
 5. **تاریخچه قیمت و موجودی** — seller observations included in the input, ordered by product, source, seller and time.
 
+Offer and ranking sheets also label supply format as bulk, packaged, or unknown. A per-kilogram asking price is shown only when currency and mass basis are explicit; otherwise it stays blank. Bulk and packaged rankings are kept separate.
+
 ## Ranking safeguards
 Proposed editable weights: comparable price 35%, availability/capacity 20%, seller credibility 20%, shipping/terms 15%, evidence transparency 10%. These weights are not yet a binding company policy.
 
-Scores are manually entered from 0 to 5 with evidence. The final score and rank remain blank unless all five scores are entered and verification status is **تأییدشده**. Ranking is scoped to product + marketplace source. Seller names across sources are not automatically merged. Filter rank 1–10 to view the top ten; fewer are shown when evidence is insufficient.
+Scores are manually entered from 0 to 5 with evidence. The final score and rank remain blank unless all five scores are entered and verification status is **تأییدشده**. Ranking is scoped to product + marketplace source + supply format. Seller names across sources are not automatically merged. Filter rank 1–10 to view the top ten; fewer are shown when evidence is insufficient.
 
 Seller city, source record type, source-reported offer count, and seller price-reliability flag are retained when present. Unknown price currency, unit, package size, stock or shipping data are not inferred; source-declared unknown/needs-confirmation statuses are preserved. Asking prices are not verified transaction prices. A listing does not prove a completed sale, product quality or stable supply capacity.
 

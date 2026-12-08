@@ -33,6 +33,28 @@ class SupplierReportTests(unittest.TestCase):
             b.write_text(json.dumps({"query":"Product","observations":sample}),encoding="utf-8")
             self.assertEqual(len(MODULE.load_observations(a)[1]),1)
             self.assertEqual(MODULE.load_observations(b)[0],"Product")
+
+    def test_bulk_and_packaged_formats_and_per_kg_price(self):
+        bulk=self.observation()
+        bulk["product"].update({"title":"نخودچی فله هر کیلو","sale_unit":"kg"})
+        bulk["price"].update({"amount":250000,"currency":"IRT","price_kind":"asking"})
+        packaged=self.observation(sid="s2")
+        packaged["product"].update({"title":"نخودچی بسته 500 گرمی","sale_unit":"g","package_quantity":"500"})
+        packaged["price"].update({"amount":150000,"currency":"IRT","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([bulk,packaged])
+        self.assertEqual(offers[0]["seller_format"],"فله")
+        self.assertEqual(offers[0]["price_per_kg"],250000)
+        self.assertEqual(offers[1]["seller_format"],"بسته‌بندی")
+        self.assertEqual(offers[1]["price_per_kg"],300000)
+
+    def test_unknown_currency_or_mass_never_gets_per_kg_price(self):
+        item=self.observation()
+        item["product"]["title"]="نخودچی فله هر کیلو"
+        item["product"]["sale_unit"]="kg"
+        item["price"]["currency"]="unknown"
+        offers,_=MODULE.collect_supplier_rows([item])
+        self.assertIsNone(offers[0]["price_per_kg"])
+
     def test_missing_observations_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"bad.json"; p.write_text('{"query":"x"}',encoding="utf-8")
