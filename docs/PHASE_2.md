@@ -51,14 +51,15 @@ Rules:
 - Normalization is a derived result; source observations are immutable.
 
 ### 2.3 Observation and price history
-Design a minimal timestamped history that:
-- preserves every source observation and provenance,
-- deduplicates repeated snapshots without erasing meaningful changes,
-- distinguishes first-seen, last-seen, price-changed, availability-changed, and disappeared/unknown states,
-- records collection time separately from any source-reported update time,
-- supports bounded manual imports/probes first.
+Implementation is in OBSERVATION_HISTORY.md and src/meverd_market_intelligence/observation_history.py.
 
-Do not introduce a continuously running scheduler in this phase. Select the smallest storage mechanism only after its schema, backup/export, and resource footprint are reviewed.
+- Preserve every unique source observation and its provenance; exact repeated snapshots remain in the observation ledger.
+- Deduplicate only redundant derived change events, not source records.
+- Emit first_seen, price_changed, availability_changed, and metadata_changed events; expose first_seen_at, last_seen_at, counts, and current state.
+- Keep observation time, explicitly supplied collection time, and explicitly supplied source-reported update time separate.
+- Group by source + source record ID, then source + source URL; if neither exists, use observation ID and do not guess cross-snapshot identity.
+- Classify presence as present, disappeared, or unknown. Absence is disappeared only when an explicitly complete scan and matching non-empty scope ID are supplied; otherwise it remains unknown.
+- Current implementation is deterministic and in-memory only. No database, file persistence, scheduler, or live request is introduced. Storage selection is deferred until backup/export and resource footprint are reviewed.
 
 ### 2.4 Opportunity signals and ranking
 Generate an opportunity candidate only when its evidence requirements are met. Each candidate should expose:

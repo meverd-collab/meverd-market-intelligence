@@ -85,8 +85,20 @@ The phase sequence is defined in [docs/PHASE_2.md](docs/PHASE_2.md):
 - Explicit IRT converts to IRR at 1:10; original amount, currency, display text, source, and timestamp are retained in the result. The source observation is never modified.
 - Package price is divided only by an explicit count of rolls, sheets, pieces, or devices. Generic count, unknown Torob seller currency, unknown availability, and missing SKU confirmation are blocked with reason codes.
 - Dimensions remain SKU attributes; no price-per-meter/kg inference, no margin calculation, and no transaction-price mixing.
-- Eighteen focused offline tests are included. They have been authored but have not yet been executed. No Actions workflow or live marketplace request has been run for this branch.
-- Documentation: docs/PRICE_NORMALIZATION.md and updated docs/PHASE_2.md.
+- Eighteen focused offline tests were included; the complete offline suite passed 73/73 in PR validation. No live marketplace request was made.
+- PR#21 was merged to main (merge commit f0e3f7e981d50ba8fdd1aa8fa2bce3a951db7b7f).
+- Documentation: docs/PRICE_NORMALIZATION.md and docs/PHASE_2.md.
+
+### 2.3 Observation and price history — implemented on feature branch
+- Branch: phase2/observation-price-history
+- Adds deterministic, in-memory history construction from canonical MarketObservation records.
+- Preserves every unique source observation and provenance; identical snapshots are retained while redundant change events are coalesced.
+- Detects first_seen, price_changed, availability_changed, and metadata_changed; exposes first/last seen timestamps and current state.
+- Separates observed_at from explicitly supplied collection time and source-reported update time.
+- Uses source record ID, then source URL, as stable grouping keys; falls back to observation ID rather than guessing identity.
+- Absence is classified as disappeared only when a caller explicitly attests to a complete scan with a matching non-empty scan-scope ID; otherwise status remains unknown.
+- No database, persistent file store, scheduler, live request, or production collection is introduced.
+- Focused offline tests are authored in tests/test_observation_history.py; they have not yet been executed.
 
 ## Still disabled / not yet implemented
 - Production collection and scheduled execution.
@@ -96,4 +108,4 @@ The phase sequence is defined in [docs/PHASE_2.md](docs/PHASE_2.md):
 - Any automated commercial action.
 
 ## Next action
-Run the 17 focused price-normalization tests offline, then open a PR for user review. Do not merge or run GitHub Actions/live workflows without separate explicit user approval.
+Review the Phase 2.3 observation-history branch and its offline tests, then open a PR after explicit approval. Do not run GitHub Actions/live workflows or merge without separate explicit user approval.
