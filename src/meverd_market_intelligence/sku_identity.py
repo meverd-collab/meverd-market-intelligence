@@ -115,7 +115,7 @@ def compare_sku_identity(left: MarketObservation, right: MarketObservation) -> d
     # An absent variant is unknown, not evidence of a conflicting variant.
     if a["variants"] and b["variants"]:
         compared.append("variants")
-        if set(a["variants"]).isdisjoint(b["variants"]):
+        if set(a["variants"]) != set(b["variants"]):
             conflicts.append("variants_conflict")
     missing = [k for k in ("product_family","brand","model","dimensions","package") if a[k] is None or b[k] is None]
     if bool(a["variants"]) != bool(b["variants"]):
@@ -126,8 +126,11 @@ def compare_sku_identity(left: MarketObservation, right: MarketObservation) -> d
         "rejected_conflict" if conflicts else
         "strong_sku_candidate_for_human_review" if complete_equal else "manual_review_required")
     seed = "|".join(sorted((left.observation_id,right.observation_id)))
-    payload = {"left":{k:a[k] for k in ("product_family","brand","model","dimensions","package","variants")},
-               "right":{k:b[k] for k in ("product_family","brand","model","dimensions","package","variants")}}
+    identities = [
+        {k:a[k] for k in ("product_family","brand","model","dimensions","package","variants")},
+        {k:b[k] for k in ("product_family","brand","model","dimensions","package","variants")},
+    ]
+    payload = sorted(identities, key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
     fingerprint = hashlib.sha256(json.dumps(payload,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
     return {
         "identity_link_id": hashlib.sha256(seed.encode()).hexdigest(),
