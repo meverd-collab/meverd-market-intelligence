@@ -1,0 +1,18 @@
+{
+  "trial_schema_version": "product-live-trial-config-v1",
+  "query": "ظرف غذای آلومینیومی یکبار مصرف",
+  "sources": ["torob", "digikala", "basalam"],
+  "limits": {
+    "max_results_per_source": 5,
+    "max_torob_seller_offers": 20,
+    "request_timeout_seconds": 20,
+    "max_response_bytes": 1000000
+  },
+  "execution": {
+    "manual_only": true,
+    "live_requests_require_explicit_confirmation": true,
+    "scheduled": false,
+    "read_only": true,
+    "commercial_actions": false
+  }
+}
