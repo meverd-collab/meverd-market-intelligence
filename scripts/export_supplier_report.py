@@ -125,7 +125,7 @@ def build_workbook(input_path, output_path):
     for i,x in enumerate(rank_rows,start=2):
         rank.append([x["product"],x["source"],x["seller"],x["seller_id"],x["observation_id"],x["url"],
           None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"]])
-        rank.cell(i,12, f'=IF(OR(A{i}="",C{i}="",N{i}<>"تأییدشده",COUNT(G{i}:K{i})<>5),"",ROUND((G{i}*وزن‌ها!$B$2+H{i}*وزن‌ها!$B$3+I{i}*وزن‌ها!$B$4+J{i}*وزن‌ها!$B$5+K{i}*وزن‌ها!$B$6)/5*100,1))')
+        rank.cell(i,12, f'''=IF(OR(A{i}="",C{i}="",N{i}<>"تأییدشده",COUNT(G{i}:K{i})<>5),"",ROUND((G{i}*'وزن‌ها'!$B$2+H{i}*'وزن‌ها'!$B$3+I{i}*'وزن‌ها'!$B$4+J{i}*'وزن‌ها'!$B$5+K{i}*'وزن‌ها'!$B$6)/5*100,1))''')
         rank.cell(i,13, f'=IF(L{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$L$2:$L{end},">"&L{i}))')
     style(rank); rank.auto_filter.ref=f"A1:O{max(1,len(rank_rows)+1)}"
     rank.conditional_formatting.add(f"L2:L{end}",ColorScaleRule(start_type="num",start_value=0,start_color="F8696B",mid_type="num",mid_value=60,mid_color="FFEB84",end_type="num",end_value=100,end_color="63BE7B"))
