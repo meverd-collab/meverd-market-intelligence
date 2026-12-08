@@ -32,15 +32,23 @@ Rules:
 - Store reviewer decision and rationale if/when a persistent review store is introduced.
 
 ### 2.2 Price comparability and normalization
-A price may be compared only when all required dimensions are sufficiently known:
-- confirmed or reviewed product identity,
-- explicit currency (IRR or IRT; never silently convert),
-- sale unit and package quantity,
-- price kind (asking price versus transaction price),
-- compatible condition/availability where relevant,
-- observation timestamp.
+Implementation is in PRICE_NORMALIZATION.md and src/meverd_market_intelligence/price_normalization.py.
 
-Retain raw source price and raw display text alongside any normalized value. If any required dimension is unknown, mark the price as non-comparable and explain why. Do not infer Torob seller price currency/unit from a bare number.
+A price is comparable only when:
+- a human reviewer explicitly confirms the exact cross-source SKU;
+- a numeric asking price and asking-price evidence exist;
+- currency is explicit as IRR or IRT, from the canonical source field or explicit display text;
+- availability is explicitly available;
+- package quantity is positive and explicit;
+- the sellable package unit is explicit and recognized (roll, sheet, piece, or device).
+
+Rules:
+- Canonical output currency is IRR, using the explicit conversion 1 IRT = 10 IRR. Raw amount, original currency, and display text are always retained in the decision output.
+- Divide package price only by an explicit package quantity to produce price per sellable unit. Do not infer a unit from generic "عدد".
+- Dimensions such as width and length remain SKU identity attributes; this version does not calculate price per meter or kilogram.
+- Asking prices and verified transaction prices are never mixed.
+- Unknown Torob seller currency/unit, unconfirmed SKU identity, unknown availability, or ambiguous package data block comparison with explicit reason codes.
+- Normalization is a derived result; source observations are immutable.
 
 ### 2.3 Observation and price history
 Design a minimal timestamped history that:
@@ -79,7 +87,7 @@ The report is advisory only. It cannot authorize purchases, seller contact, or o
 ## Acceptance criteria
 1. Every proposed cross-source identity link has inspectable evidence and a review state.
 2. Conflicting or incomplete SKU attributes cannot be silently merged.
-3. Price comparison is blocked unless identity, currency, unit, package quantity, and price kind meet the documented rules.
+3. Price comparison is blocked unless identity, currency, unit, package quantity, availability, and price kind meet the documented rules.
 4. Raw values and normalized values are both retained; unknowns remain unknown.
 5. History records preserve source provenance and timestamps and can distinguish repeated snapshots from actual changes.
 6. Every opportunity signal can be reproduced from versioned rules and cited observations.
