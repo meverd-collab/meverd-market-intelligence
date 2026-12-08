@@ -81,17 +81,20 @@ def run_trial(
     torob = torob_client or TorobClient(timeout=20.0, max_response_bytes=1_000_000)
     nestapi = nestapi_client or NestApiClient(timeout=20.0, max_response_bytes=1_000_000)
     observations = []
-    statuses: dict[str, dict[str, str]] = {
-        source: {"status": "not_started"} for source in ("torob", "digikala", "basalam")
+    statuses: dict[str, dict[str, Any]] = {
+        source: {"status": "not_started", "request_attempted": False}
+        for source in ("torob", "digikala", "basalam")
     }
 
     try:
+        statuses["torob"]["request_attempted"] = True
         torob_rows = torob.search(query, limit=MAX_RESULTS_PER_SOURCE)
         observations.extend(torob_rows)
         statuses["torob"]["status"] = "ok" if torob_rows else "no_results"
         selected = next((item for item in torob_rows if item.source_record_id), None)
         if selected is not None:
             try:
+                statuses["torob"]["seller_request_attempted"] = True
                 offers = torob.sellers(
                     selected.source_record_id,
                     product_title=(selected.product or {}).get("title"),
@@ -111,7 +114,9 @@ def run_trial(
 
     for source in ("digikala", "basalam"):
         try:
+            statuses[source]["request_attempted"] = True
             rows = nestapi.search(source, query, limit=MAX_RESULTS_PER_SOURCE)
+            rows = rows[:MAX_RESULTS_PER_SOURCE]
             observations.extend(rows)
             statuses[source]["status"] = "ok" if rows else "no_results"
         except Exception as exc:
@@ -120,7 +125,11 @@ def run_trial(
 
     with SQLiteObservationStore(db_path) as store:
         persistence = store.append_observations(observations)
-        persisted_observations = store.load_observations()
+        current_ids = {item.observation_id for item in observations}
+        persisted_observations = [
+            item for item in store.load_observations()
+            if item.observation_id in current_ids
+        ]
 
     report = build_opportunity_review_report(
         persisted_observations, as_of=timestamp, max_age_days=30, max_identity_pairs=500,
@@ -133,10 +142,10 @@ def run_trial(
         "collection_policy": {
             "read_only": True,
             "max_results_per_source": MAX_RESULTS_PER_SOURCE,
-            "torob_search_requests": 1,
-            "torob_seller_requests": 1 if statuses["torob"].get("seller_status", "").startswith("ok:") else 0,
-            "digikala_search_requests": 1 if statuses["digikala"]["status"] in {"ok", "no_results"} else 0,
-            "basalam_search_requests": 1 if statuses["basalam"]["status"] in {"ok", "no_results"} else 0,
+            "torob_search_requests": int(statuses["torob"]["request_attempted"]),
+            "torob_seller_requests": int(statuses["torob"].get("seller_request_attempted", False)),
+            "digikala_search_requests": int(statuses["digikala"]["request_attempted"]),
+            "basalam_search_requests": int(statuses["basalam"]["request_attempted"]),
             "request_timeout_seconds": 20,
             "max_response_bytes_per_request": 1_000_000,
             "scheduled_execution": False,
