@@ -18,7 +18,9 @@ Input may be the trial `report.json` object (with an `observations` array) or `o
 2. **رتبه‌بندی فروشندگان** — latest row per product + source + source-scoped seller; five manual evidence scores and formula-based ranking.
 3. **پیشنهادهای فروش** — source offers and available seller, price, currency, availability, shipping and terms fields.
 4. **وزن‌ها** — editable proposed weights.
-5. **تاریخچه قیمت و موجودی** — seller observations included in the input, ordered by product, source, seller and time.\n\nOffer and ranking sheets also label supply format as bulk, packaged, or unknown. A per-kilogram asking price is shown only when currency and mass basis are explicit; otherwise it stays blank. Bulk and packaged rankings are kept separate.
+5. **تاریخچه قیمت و موجودی** — seller observations included in the input, ordered by product, source, seller and time.
+
+Offer and ranking sheets also label supply format as bulk, packaged, or unknown. A per-kilogram asking price is shown only when currency and mass basis are explicit; otherwise it stays blank. Bulk and packaged rankings are kept separate.
 
 ## Ranking safeguards
 Proposed editable weights: comparable price 35%, availability/capacity 20%, seller credibility 20%, shipping/terms 15%, evidence transparency 10%. These weights are not yet a binding company policy.
