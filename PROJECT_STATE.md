@@ -36,7 +36,7 @@ This verifies the bounded adapters and the tested code paths. It does **not** es
 - Never fabricate prices, sales, demand, market share, costs, or margins.
 - Every observation must retain source identity, source URL or source record identifier when available, collection time, and evidence quality.
 - Missing, stale, conflicting, or weak evidence must be explicitly flagged.
-- Keep IRR and IRT distinct; never silently convert Rial and Toman.
+- Keep raw IRR/IRT values distinct. Derived comparison may convert only explicitly identified IRT to IRR at the documented 1:10 rate, while retaining raw amount and currency.
 - Asking prices remain distinct from verified transaction prices.
 - No bypassing authentication, CAPTCHAs, rate limits, or other access controls.
 
@@ -77,6 +77,16 @@ The phase sequence is defined in [docs/PHASE_2.md](docs/PHASE_2.md):
 - Strong candidates still require human confirmation.
 - No transitive clustering, auto-confirmation, source-record merge, live source request, or workflow execution.
 - Thirteen focused SKU identity tests are included. The full offline suite passed **55/55 tests** in PR validation run [47989014985](https://github.com/meverd-collab/meverd-market-intelligence/actions/runs/47989014985). No live marketplace requests were made by that test run.
+
+### 2.2 Price comparability and normalization — implemented on feature branch
+- Branch: phase2/price-normalization
+- Adds price_normalization.py and the public normalize_comparable_price API.
+- A comparable price requires explicit human-confirmed SKU identity, asking-price evidence, explicit IRR/IRT currency, available status, positive package quantity, and a recognized sellable unit.
+- Explicit IRT converts to IRR at 1:10; original amount, currency, display text, source, and timestamp are retained in the result. The source observation is never modified.
+- Package price is divided only by an explicit count of rolls, sheets, pieces, or devices. Generic count, unknown Torob seller currency, unknown availability, and missing SKU confirmation are blocked with reason codes.
+- Dimensions remain SKU attributes; no price-per-meter/kg inference, no margin calculation, and no transaction-price mixing.
+- Fourteen focused offline tests are included. They have been authored but have not yet been executed. No Actions workflow or live marketplace request has been run for this branch.
+- Documentation: docs/PRICE_NORMALIZATION.md and updated docs/PHASE_2.md.
 
 ## Still disabled / not yet implemented
 - Production collection and scheduled execution.
