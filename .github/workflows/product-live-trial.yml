@@ -6,7 +6,7 @@ on:
       query:
         description: "نام یک محصول جدید برای جست‌وجو در ترب، دیجی‌کالا و باسلام"
         required: true
-        default: "نخودچی فله"
+        default: "نخودچی دو آتیشه ساده بی نمک فله 20 کیلو"
         type: string
       confirm_live_probe:
         description: "برای ارسال درخواست‌های زنده فقط YES را انتخاب کن"
