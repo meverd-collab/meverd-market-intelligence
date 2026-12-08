@@ -8,12 +8,16 @@ MODULE=importlib.util.module_from_spec(SPEC); assert SPEC and SPEC.loader; SPEC.
 class SupplierReportTests(unittest.TestCase):
     def observation(self, source="torob", sid="s1", at="2026-12-08T10:00:00+00:00"):
         return {"observation_id":f"{source}-{sid}-{at}","source":source,"source_record_id":"listing",
-          "source_url":"https://example.test/offer","observed_at":at,"product":{"title":"Product"},
-          "seller":{"id":sid,"name":"Vendor"},"price":{"amount":100,"currency":"unknown","price_kind":"asking"},
+          "source_url":"https://example.test/offer","observed_at":at,"product":{"title":"Product","seller_offer_count_reported":1},
+          "seller":{"id":sid,"name":"Vendor","city":"Tehran","price_unreliable":False},"price":{"amount":100,"currency":"unknown","price_kind":"asking"},
           "availability":"unknown","quality":{"issues":["currency_unknown"]},"raw":{}}
     def test_only_seller_records_included(self):
         offers,ranks=MODULE.collect_supplier_rows([self.observation(),{"seller":None}])
         self.assertEqual((len(offers),len(ranks)),(1,1))
+        self.assertEqual(offers[0]["seller_city"],"Tehran")
+        self.assertEqual(offers[0]["seller_price_unreliable"],False)
+        self.assertEqual(offers[0]["record_type"],"product_listing")
+        self.assertEqual(offers[0]["reported_offer_count"],1)
     def test_seller_identity_is_source_scoped(self):
         offers,ranks=MODULE.collect_supplier_rows([self.observation("torob","same"),self.observation("basalam","same")])
         self.assertEqual((len(offers),len(ranks)),(2,2))

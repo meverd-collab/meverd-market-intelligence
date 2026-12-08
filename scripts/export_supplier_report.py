@@ -30,11 +30,15 @@ def collect_supplier_rows(observations):
         price = item.get("price") if isinstance(item.get("price"), dict) else {}
         row = {
             "product": _txt(product.get("title")), "seller": _txt(seller.get("name")),
-            "seller_id": str(sid).strip(), "source": _txt(item.get("source")),
-            "record_id": _txt(item.get("source_record_id")), "url": _txt(item.get("source_url")) or _txt(raw.get("url")),
+            "seller_id": str(sid).strip(), "seller_city": _txt(seller.get("city")),
+            "seller_price_unreliable": seller.get("price_unreliable"),
+            "record_type": _txt(item.get("record_type")),
+            "reported_offer_count": product.get("seller_offer_count_reported"),
+            "source": _txt(item.get("source")),
+            "record_id": _txt(item.get("source_record_id")), "url": _txt(item.get("source_url")) or _txt(raw.get("url")) or _txt(raw.get("web_client_absolute_url")),
             "amount": price.get("amount") if price.get("amount") is not None else product.get("source_price_raw"),
-            "currency": _txt(price.get("currency")) or "نامشخص", "price_kind": _txt(price.get("price_kind")) or "نامشخص",
-            "unit": _txt(product.get("sale_unit")) or "نامشخص",
+            "currency": _txt(price.get("currency")) or _txt(product.get("source_price_currency_status")) or "نامشخص", "price_kind": _txt(price.get("price_kind")) or "نامشخص",
+            "unit": _txt(product.get("sale_unit")) or _txt(product.get("source_price_unit_status")) or "نامشخص",
             "package": str(product.get("package_quantity") or ""),
             "availability": _txt(item.get("availability")) or "unknown",
             "shipping": str(raw.get("shipping_cost") or raw.get("delivery_fee") or ""),
@@ -117,29 +121,29 @@ def build_workbook(input_path, output_path):
     weights["B7"].number_format="0%"
     for c in weights[7]: c.fill=PatternFill("solid",fgColor=pale)
 
-    setup(rank,{"A":24,"B":13,"C":22,"D":21,"E":28,"F":35,"G":16,"H":17,"I":16,"J":19,"K":17,"L":17,"M":22,"N":24,"O":40})
-    header(rank,["نام محصول","منبع","نام فروشنده","شناسه فروشنده در منبع","شناسه مشاهده","لینک منبع",
+    setup(rank,{"A":24,"B":13,"C":22,"D":21,"E":18,"F":28,"G":35,"H":16,"I":17,"J":16,"K":19,"L":17,"M":17,"N":22,"O":24,"P":40})
+    header(rank,["نام محصول","منبع","نام فروشنده","شناسه فروشنده در منبع","شهر فروشنده","شناسه مشاهده","لینک منبع",
       "امتیاز قیمت ۰-۵","امتیاز موجودی ۰-۵","امتیاز اعتبار ۰-۵","امتیاز حمل/شرایط ۰-۵","امتیاز شفافیت ۰-۵",
       "امتیاز نهایی /۱۰۰","رتبه در محصول و منبع","وضعیت راستی‌آزمایی","شکاف شواهد"])
     end=max(2,len(rank_rows)+1)
     for i,x in enumerate(rank_rows,start=2):
-        rank.append([x["product"],x["source"],x["seller"],x["seller_id"],x["observation_id"],x["url"],
+        rank.append([x["product"],x["source"],x["seller"],x["seller_id"],x["seller_city"],x["observation_id"],x["url"],
           None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"]])
-        rank.cell(i,12, f'''=IF(OR(A{i}="",C{i}="",N{i}<>"تأییدشده",COUNT(G{i}:K{i})<>5),"",ROUND((G{i}*'وزن‌ها'!$B$2+H{i}*'وزن‌ها'!$B$3+I{i}*'وزن‌ها'!$B$4+J{i}*'وزن‌ها'!$B$5+K{i}*'وزن‌ها'!$B$6)/5*100,1))''')
-        rank.cell(i,13, f'=IF(L{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$L$2:$L{end},">"&L{i}))')
-    style(rank); rank.auto_filter.ref=f"A1:O{max(1,len(rank_rows)+1)}"
-    rank.conditional_formatting.add(f"L2:L{end}",ColorScaleRule(start_type="num",start_value=0,start_color="F8696B",mid_type="num",mid_value=60,mid_color="FFEB84",end_type="num",end_value=100,end_color="63BE7B"))
+        rank.cell(i,13, f'''=IF(OR(A{i}="",C{i}="",O{i}<>"تأییدشده",COUNT(H{i}:L{i})<>5),"",ROUND((H{i}*'وزن‌ها'!$B$2+I{i}*'وزن‌ها'!$B$3+J{i}*'وزن‌ها'!$B$4+K{i}*'وزن‌ها'!$B$5+L{i}*'وزن‌ها'!$B$6)/5*100,1))''')
+        rank.cell(i,14, f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$M$2:$M{end},">"&M{i}))')
+    style(rank); rank.auto_filter.ref=f"A1:P{max(1,len(rank_rows)+1)}"
+    rank.conditional_formatting.add(f"M2:M{end}",ColorScaleRule(start_type="num",start_value=0,start_color="F8696B",mid_type="num",mid_value=60,mid_color="FFEB84",end_type="num",end_value=100,end_color="63BE7B"))
     dv=DataValidation(type="decimal",operator="between",formula1="0",formula2="5",allow_blank=True)
-    rank.add_data_validation(dv); dv.add(f"G2:K{end}")
+    rank.add_data_validation(dv); dv.add(f"H2:L{end}")
     status=DataValidation(type="list",formula1='"تأییدشده,نیازمند راستی‌آزمایی,ردشده,اطلاعات ناکافی"',allow_blank=True)
-    rank.add_data_validation(status); status.add(f"N2:N{end}")
-    rank["L1"].comment=Comment("بدون تکمیل هر پنج معیار و تأیید وضعیت، رتبه محاسبه نمی‌شود.","MEVERD")
+    rank.add_data_validation(status); status.add(f"O2:O{end}")
+    rank["M1"].comment=Comment("بدون تکمیل هر پنج معیار و تأیید وضعیت، رتبه محاسبه نمی‌شود.","MEVERD")
 
-    setup(offers,{"A":23,"B":22,"C":20,"D":13,"E":24,"F":34,"G":15,"H":12,"I":15,"J":14,"K":14,"L":17,"M":15,"N":15,"O":16,"P":26,"Q":17,"R":14,"S":21,"T":28,"U":38})
-    header(offers,["محصول","فروشنده","شناسه فروشنده","منبع","شناسه پیشنهاد","لینک","قیمت خام","ارز","نوع قیمت","واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","زمان مشاهده","شناسه مشاهده","هشدار داده"])
+    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38})
+    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده"])
     for x in offer_rows:
-        offers.append([x["product"],x["seller"],x["seller_id"],x["source"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["observed"],x["observation_id"],x["issues"]])
-    style(offers); offers.auto_filter.ref=f"A1:U{max(1,len(offer_rows)+1)}"
+        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"]])
+    style(offers); offers.auto_filter.ref=f"A1:Y{max(1,len(offer_rows)+1)}"
 
     setup(history,{"A":23,"B":22,"C":20,"D":13,"E":15,"F":12,"G":17,"H":21,"I":28,"J":34,"K":38})
     header(history,["محصول","فروشنده","شناسه فروشنده","منبع","قیمت خام","ارز","موجودی","زمان مشاهده","شناسه مشاهده","لینک منبع","هشدار"])
