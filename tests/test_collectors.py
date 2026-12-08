@@ -44,6 +44,16 @@ class NestApiAdapterTests(unittest.TestCase):
         self.assertEqual(row.availability, "available")
         self.assertEqual(row.source_record_id, "22068026")
 
+    def test_same_source_id_with_different_payloads_gets_distinct_observation_ids(self):
+        payload = {"success": True, "data": [
+            {"id": 77, "title_fa": "عنوان اول", "is_available": True},
+            {"id": 77, "title_fa": "عنوان دوم", "is_available": False},
+        ]}
+        rows = parse_digikala(payload, observed_at=OBSERVED_AT)
+        self.assertEqual(len(rows), 2)
+        self.assertNotEqual(rows[0].observation_id, rows[1].observation_id)
+        self.assertEqual(rows[0].source_record_id, rows[1].source_record_id)
+
     def test_basalam_mapping_and_unknown_currency(self):
         payload = {
             "success": True,
