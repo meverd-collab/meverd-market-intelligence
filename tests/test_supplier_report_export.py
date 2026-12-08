@@ -55,6 +55,43 @@ class SupplierReportTests(unittest.TestCase):
         offers,_=MODULE.collect_supplier_rows([item])
         self.assertIsNone(offers[0]["price_per_kg"])
 
+    def test_explicit_single_mass_bulk_and_packaged_prices(self):
+        bulk=self.observation(sid="bulk")
+        bulk["product"]["title"]="نخودچی دو آتیشه فله 2000 گرمی"
+        bulk["price"].update({"amount":1890000,"currency":"IRT","price_kind":"asking"})
+        packaged=self.observation(sid="pack")
+        packaged["product"]["title"]="نخودچی خام ممتاز سرمد - 400 گرم"
+        packaged["price"].update({"amount":280000,"currency":"IRT","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([bulk,packaged])
+        self.assertEqual(offers[0]["seller_format"],"فله")
+        self.assertEqual(offers[0]["price_per_kg"],945000)
+        self.assertEqual(offers[1]["seller_format"],"بسته‌بندی")
+        self.assertEqual(offers[1]["price_per_kg"],700000)
+
+    def test_multi_weight_and_multipack_titles_are_not_normalized(self):
+        ambiguous=self.observation(sid="combo")
+        ambiguous["product"]["title"]="نخودچی 350 گرم به همراه کشمش 500 گرم بسته 2 عددی"
+        ambiguous["price"].update({"amount":700000,"currency":"IRT","price_kind":"asking"})
+        multipack=self.observation(sid="multipack")
+        multipack["product"]["title"]="نخودچی 500 گرمی بسته 2 عددی"
+        multipack["price"].update({"amount":300000,"currency":"IRT","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([ambiguous,multipack])
+        self.assertTrue(all(x["price_per_kg"] is None for x in offers))
+
+    def test_bulk_unit_without_mass_requires_explicit_kg_basis(self):
+        item=self.observation(sid="bulk-unit")
+        item["product"].update({"title":"نخودچی فله هر کیلو","sale_unit":"kg"})
+        item["price"].update({"amount":250000,"currency":"IRT","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([item])
+        self.assertEqual(offers[0]["price_per_kg"],250000)
+
+    def test_ambiguous_currency_never_normalizes_even_with_mass(self):
+        item=self.observation(sid="currency")
+        item["product"]["title"]="نخودچی فله 1000 گرم"
+        item["price"].update({"amount":250000,"currency":"unknown","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([item])
+        self.assertIsNone(offers[0]["price_per_kg"])
+
     def test_missing_observations_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"bad.json"; p.write_text('{"query":"x"}',encoding="utf-8")
