@@ -114,3 +114,5 @@ class TorobAdapterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+# Trigger complete offline validation for the merged observation-ID fix.
