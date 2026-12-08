@@ -42,6 +42,32 @@ class TorobAdapterTests(unittest.TestCase):
         }], observed_at=OBSERVED_AT)
         self.assertEqual(rows[0].source_record_id, "12345678-1234-1234-1234-123456789abc")
 
+    def test_builds_canonical_url_from_valid_product_uuid(self):
+        product_id = "12345678-1234-1234-1234-123456789abc"
+        rows = parse_torob([{
+            "random_key": product_id,
+            "name1": "محصول دارای شناسه معتبر",
+        }], observed_at=OBSERVED_AT)
+        self.assertEqual(rows[0].source_url, f"https://torob.com/p/{product_id}/")
+        self.assertNotIn("missing_source_url", rows[0].quality.issues)
+
+    def test_prefixes_torob_relative_product_url(self):
+        product_id = "12345678-1234-1234-1234-123456789abc"
+        rows = parse_torob([{
+            "random_key": product_id,
+            "name1": "محصول آزمایشی",
+            "web_client_absolute_url": f"/p/{product_id}/",
+        }], observed_at=OBSERVED_AT)
+        self.assertEqual(rows[0].source_url, f"https://torob.com/p/{product_id}/")
+
+    def test_does_not_invent_url_from_non_uuid_product_key(self):
+        rows = parse_torob([{
+            "random_key": "not-a-uuid",
+            "name1": "محصول بدون لینک",
+        }], observed_at=OBSERVED_AT)
+        self.assertIsNone(rows[0].source_url)
+        self.assertIn("missing_source_url", rows[0].quality.issues)
+
     def test_limits_results_to_five(self):
         payload = {"results": [{"random_key": str(i), "name1": f"کالا {i}"} for i in range(10)]}
         self.assertEqual(len(parse_torob(payload, observed_at=OBSERVED_AT, limit=5)), 5)
