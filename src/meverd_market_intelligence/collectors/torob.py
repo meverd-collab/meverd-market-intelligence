@@ -11,6 +11,7 @@ import math
 import re
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -40,6 +41,17 @@ def _product_id(card: dict[str, Any]) -> str | None:
             if match:
                 return match.group(1)
     return None
+
+
+def _canonical_product_url(product_id: str | None) -> str | None:
+    """Build Torob's public product URL only from a validated UUID product key."""
+    if not isinstance(product_id, str):
+        return None
+    try:
+        canonical_id = str(UUID(product_id))
+    except (ValueError, AttributeError):
+        return None
+    return f"https://torob.com/p/{canonical_id}/"
 
 
 def _rows(payload: Any) -> list[dict[str, Any]]:
@@ -85,8 +97,10 @@ def parse_torob(
             or card.get("url")
             or card.get("page_url")
         )
+        if isinstance(url, str) and url.startswith("/p/"):
+            url = "https://torob.com" + url
         if not isinstance(url, str) or not url.startswith(("https://", "http://")):
-            url = None
+            url = _canonical_product_url(product_id)
 
         # Torob's search-card price unit/currency is not independently confirmed.
         # Preserve the raw value but do not publish it as a normalized price.
