@@ -31,7 +31,7 @@ jobs:
     steps:
       - name: Require explicit live-run confirmation
         env:
-          CONFIRM_LIVE_PROBE: \${{ inputs.confirm_live_probe }}
+          CONFIRM_LIVE_PROBE: ${{ inputs.confirm_live_probe }}
         run: |
           if [ "$CONFIRM_LIVE_PROBE" != "YES" ]; then
             echo "Live marketplace requests were not approved. Select YES to proceed."
@@ -56,7 +56,7 @@ jobs:
       - name: Run one bounded live product trial
         env:
           PYTHONPATH: src
-          PRODUCT_QUERY: \${{ inputs.query }}
+          PRODUCT_QUERY: ${{ inputs.query }}
         run: |
           python scripts/run_product_trial.py \
             --query "$PRODUCT_QUERY" \
