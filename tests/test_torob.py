@@ -35,6 +35,15 @@ class TorobAdapterTests(unittest.TestCase):
         self.assertIsNone(row.price)
         self.assertIn("torob_search_price_currency_and_unit_unverified", row.quality.issues)
 
+    def test_same_product_id_with_different_payloads_gets_distinct_observation_ids(self):
+        rows = parse_torob({"results": [
+            {"random_key": "same-product", "name1": "عنوان اول"},
+            {"random_key": "same-product", "name1": "عنوان دوم"},
+        ]}, observed_at=OBSERVED_AT)
+        self.assertEqual(len(rows), 2)
+        self.assertNotEqual(rows[0].observation_id, rows[1].observation_id)
+        self.assertEqual(rows[0].source_record_id, rows[1].source_record_id)
+
     def test_extracts_product_key_from_url_when_needed(self):
         rows = parse_torob([{
             "title": "محصول آزمایشی",
