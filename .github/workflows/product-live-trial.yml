@@ -6,7 +6,7 @@ on:
       query:
         description: "نام یک محصول جدید برای جست‌وجو در ترب، دیجی‌کالا و باسلام"
         required: true
-        default: "ظرف غذای آلومینیومی یکبار مصرف"
+        default: "نخودچی فله"
         type: string
       confirm_live_probe:
         description: "برای ارسال درخواست‌های زنده فقط YES را انتخاب کن"
@@ -52,6 +52,9 @@ jobs:
         run: |
           python -m unittest discover -s tests -v
 
+      - name: Install Excel export dependency
+        run: python -m pip install "openpyxl>=3.1,<4"
+
       - name: Run one bounded live product trial
         env:
           PYTHONPATH: src
@@ -60,6 +63,13 @@ jobs:
           python scripts/run_product_trial.py \
             --query "$PRODUCT_QUERY" \
             --output-dir trial-output
+
+      - name: Export Persian supplier workbook
+        if: always()
+        run: |
+          if [ -f trial-output/report.json ]; then
+            python scripts/export_supplier_report.py --input trial-output/report.json --output trial-output/supplier-ranking-report.xlsx
+          fi
 
       - name: Add trial summary
         if: always()
@@ -80,5 +90,6 @@ jobs:
             trial-output/observations.json
             trial-output/report.json
             trial-output/summary.md
+            trial-output/supplier-ranking-report.xlsx
           if-no-files-found: warn
           retention-days: 7
