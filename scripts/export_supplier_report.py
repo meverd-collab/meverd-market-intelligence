@@ -23,7 +23,7 @@ _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890
 
 def _sale_format(product: dict, title: str) -> str:
     text = (title or "").translate(_DIGITS).casefold()
-    if any(token in text for token in ("فله", "کیلویی", "به صورت فله", "عمده کیلویی")):
+    if any(token in text for token in ("فله", "به صورت فله", "عمده کیلویی", "کیلویی فله")):
         return "فله"
     if any(token in text for token in ("بسته", "پاکت", "قوطی", "پک ", "پک-", "کارتن", "جعبه")):
         return "بسته‌بندی"
