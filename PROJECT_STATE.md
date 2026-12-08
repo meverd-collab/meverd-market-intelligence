@@ -85,7 +85,7 @@ The phase sequence is defined in [docs/PHASE_2.md](docs/PHASE_2.md):
 - Explicit IRT converts to IRR at 1:10; original amount, currency, display text, source, and timestamp are retained in the result. The source observation is never modified.
 - Package price is divided only by an explicit count of rolls, sheets, pieces, or devices. Generic count, unknown Torob seller currency, unknown availability, and missing SKU confirmation are blocked with reason codes.
 - Dimensions remain SKU attributes; no price-per-meter/kg inference, no margin calculation, and no transaction-price mixing.
-- Fourteen focused offline tests are included. They have been authored but have not yet been executed. No Actions workflow or live marketplace request has been run for this branch.
+- Seventeen focused offline tests are included. They have been authored but have not yet been executed. No Actions workflow or live marketplace request has been run for this branch.
 - Documentation: docs/PRICE_NORMALIZATION.md and updated docs/PHASE_2.md.
 
 ## Still disabled / not yet implemented
@@ -96,4 +96,4 @@ The phase sequence is defined in [docs/PHASE_2.md](docs/PHASE_2.md):
 - Any automated commercial action.
 
 ## Next action
-Review PR#20 and its offline tests. Do not merge or run workflows without separate explicit user approval.
+Run the 17 focused price-normalization tests offline, then open a PR for user review. Do not merge or run GitHub Actions/live workflows without separate explicit user approval.
