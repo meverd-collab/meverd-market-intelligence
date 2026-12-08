@@ -107,11 +107,16 @@ def compare_sku_identity(left: MarketObservation, right: MarketObservation) -> d
     """Return a review suggestion with explicit conflicts and missing evidence."""
     a, b = extract_sku_identity(left), extract_sku_identity(right)
     conflicts, compared = [], []
-    for key in ("product_family","brand","model","dimensions","package","variants"):
+    for key in ("product_family","brand","model","dimensions","package"):
         av, bv = a[key], b[key]
         if av is not None and bv is not None:
             compared.append(key)
             if av != bv: conflicts.append(key + "_conflict")
+    # An absent variant is unknown, not evidence of a conflicting variant.
+    if a["variants"] and b["variants"]:
+        compared.append("variants")
+        if set(a["variants"]).isdisjoint(b["variants"]):
+            conflicts.append("variants_conflict")
     missing = [k for k in ("product_family","brand","model","dimensions","package") if a[k] is None or b[k] is None]
     same_source = left.source == right.source
     complete_equal = not conflicts and not missing and bool(compared)
