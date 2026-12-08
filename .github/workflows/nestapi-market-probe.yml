@@ -40,9 +40,11 @@ jobs:
           SEARCH_QUERY: ${{ github.event.inputs.query || 'چسب پهن' }}
         run: |
           python - <<'PY'
+          import itertools
           import os
           from meverd_market_intelligence import match_across_sources
           from meverd_market_intelligence.matching import query_relevance
+          from meverd_market_intelligence.sku_identity import compare_sku_identity
           from meverd_market_intelligence.collectors import NestApiClient, TorobClient
 
           query = os.environ["SEARCH_QUERY"].strip()
@@ -127,6 +129,29 @@ jobs:
                           price=match["price_comparison_allowed"],
                       )
                   )
+              sku_rows = [
+                  item for item in matchable_observations
+                  if item.product and item.product.get("title")
+              ]
+              sku_results = []
+              for left, right in itertools.combinations(sku_rows, 2):
+                  if left.source == right.source:
+                      continue
+                  sku_results.append(compare_sku_identity(left, right))
+              print("SKU_IDENTITY_PAIRS_EVALUATED=" + str(len(sku_results)))
+              for result in sku_results[:20]:
+                  print(
+                      "SKU_REVIEW status={status} left={left} right={right} missing={missing} conflicts={conflicts} human_confirmation_required={human}".format(
+                          status=result["status"],
+                          left=result["left_observation_id"],
+                          right=result["right_observation_id"],
+                          missing=",".join(result["missing_attributes"]),
+                          conflicts=",".join(result["conflicts"]),
+                          human=result["human_confirmation_required"],
+                      )
+                  )
+              print("SKU_AUTO_CONFIRMED=0")
+              print("SKU_SOURCE_RECORDS_MERGED=0")
           if failures:
               raise SystemExit("ONE_OR_MORE_SOURCES_FAILED: " + ",".join(failures))
           print("MARKET_PROBE_STATUS=ALL_THREE_SOURCES_RETURNED_VALID_RESULTS")
