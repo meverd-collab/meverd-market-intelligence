@@ -21,18 +21,32 @@ def load_observations(path: str | Path):
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
+_MASS_RE = re.compile(r"(?<![0-9])([0-9]+(?:[.,][0-9]+)?)\\s*(کیلوگرم|کیلو|گرم|kg|g)(?![a-z])")
+_MULTIPACK_RE = re.compile(r"(?:\\b[0-9]+\\s*(?:عدد|عددی|بسته|پک)|(?:بسته|پک|کارتن)\\s*[0-9]+|چندتایی|دوتایی|سه\\s*تایی)", re.IGNORECASE)
+
+def _mass_matches(title: str):
+    text = (title or "").translate(_DIGITS).casefold()
+    matches = []
+    for match in _MASS_RE.finditer(text):
+        quantity = float(match.group(1).replace(",", "."))
+        unit = match.group(2)
+        kg = quantity if unit in ("کیلوگرم", "کیلو", "kg") else quantity / 1000.0
+        if quantity > 0:
+            matches.append(kg)
+    return matches
+
 def _sale_format(product: dict, title: str) -> str:
     text = (title or "").translate(_DIGITS).casefold()
     if any(token in text for token in ("فله", "به صورت فله", "عمده کیلویی", "کیلویی فله")):
         return "فله"
-    if any(token in text for token in ("بسته", "پاکت", "قوطی", "پک ", "پک-", "کارتن", "جعبه")):
+    if any(token in text for token in ("بسته", "پاکت", "قوطی", "پک", "کارتن", "جعبه")):
         return "بسته‌بندی"
-    if product.get("package_quantity") not in (None, ""):
+    if _mass_matches(text) or product.get("package_quantity") not in (None, ""):
         return "بسته‌بندی"
     return "نامشخص"
 
 def _price_per_kg(product: dict, price: dict, title: str, sale_format: str):
-    """Return a per-kg asking price only when mass and currency are explicit."""
+    """Return a per-kg asking price only for one unambiguous mass and verified currency."""
     if price.get("amount") is None or price.get("price_kind") != "asking":
         return None, None
     currency = price.get("currency")
@@ -44,29 +58,32 @@ def _price_per_kg(product: dict, price: dict, title: str, sale_format: str):
         return None, None
     if amount < 0:
         return None, None
+
     text = (title or "").translate(_DIGITS).casefold()
-    mass_kg = None
-    if sale_format == "فله":
+    masses = _mass_matches(text)
+    # Multiple mass values or a multipack/count title are ambiguous: never normalize.
+    if len(masses) > 1 or _MULTIPACK_RE.search(text):
+        return None, None
+
+    mass_kg = masses[0] if len(masses) == 1 else None
+    if mass_kg is None and sale_format == "فله":
         unit = str(product.get("sale_unit") or "").strip().casefold()
-        if unit in ("kg", "کیلو", "کیلوگرم", "کیلوگرمی", "کیلوگرم‌"):
+        if unit in ("kg", "کیلو", "کیلوگرم", "کیلوگرمی"):
             mass_kg = 1.0
-        elif any(t in text for t in ("هر کیلو", "کیلویی", "یک کیلو", "۱ کیلو")):
+        elif any(t in text for t in ("هر کیلو", "کیلویی")):
             mass_kg = 1.0
-    elif sale_format == "بسته‌بندی":
-        # Explicit package mass from title; do not treat count/pack quantities as weight.
-        match = re.search(r"(?<![0-9])([0-9]+(?:[.,][0-9]+)?)\s*(کیلوگرم|کیلو|گرم|kg|g)(?![a-z])", text)
-        if match:
-            qty = float(match.group(1).replace(",", "."))
-            unit = match.group(2)
-            mass_kg = qty if unit in ("کیلوگرم", "کیلو", "kg") else qty / 1000.0
-        else:
-            try:
-                qty = float(str(product.get("package_quantity")).translate(_DIGITS))
-                unit = str(product.get("package_unit") or product.get("sale_unit") or "").strip().casefold()
-                if qty > 0 and unit in ("kg", "کیلو", "کیلوگرم"): mass_kg = qty
-                elif qty > 0 and unit in ("g", "گرم", "گرمی"): mass_kg = qty / 1000.0
-            except (TypeError, ValueError):
-                pass
+
+    if mass_kg is None and sale_format == "بسته‌بندی":
+        try:
+            qty = float(str(product.get("package_quantity")).translate(_DIGITS).replace(",", "."))
+            unit = str(product.get("package_unit") or product.get("sale_unit") or "").strip().casefold()
+            if qty > 0 and unit in ("kg", "کیلو", "کیلوگرم"):
+                mass_kg = qty
+            elif qty > 0 and unit in ("g", "گرم", "گرمی"):
+                mass_kg = qty / 1000.0
+        except (TypeError, ValueError):
+            pass
+
     if not mass_kg or mass_kg <= 0:
         return None, None
     return round(amount / mass_kg, 2), currency
