@@ -1,7 +1,7 @@
 # One-product live trial
 
 ## Purpose
-Run one bounded, read-only product query through the existing Torob, Digikala, and Basalam adapters; persist canonical observations in SQLite; and produce an auditable report. The workflow is manual-only and requires the explicit \`confirm_live_probe=YES\` input.
+Run one bounded, read-only product query through the existing Torob, Digikala, and Basalam adapters; persist canonical observations in SQLite; and produce an auditable report. The workflow is manual-only and requires the explicit `confirm_live_probe=YES` input.
 
 ## Current execution limits
 - One query string, 2–120 characters.
@@ -17,16 +17,16 @@ Run one bounded, read-only product query through the existing Torob, Digikala, a
 1. Open Actions → **Product Live Trial (Manual, Read-only)**.
 2. Select **Run workflow**.
 3. Enter one new product query in Persian.
-4. Set \`confirm_live_probe\` to **YES** only when ready for the bounded external requests.
-5. Download the \`meverd-product-trial\` artifact after completion.
+4. Set `confirm_live_probe` to **YES** only when ready for the bounded external requests.
+5. Download the `meverd-product-trial` artifact after completion.
 
 The workflow first runs the existing offline test suite and the isolated product-trial tests. Only if those pass does it send the bounded marketplace requests.
 
 ## Outputs
-- \`observations.sqlite3\`: append-only SQLite ledger for the trial.
-- \`observations.json\`: canonical observations with raw source payload and provenance.
-- \`report.json\`: source status, persisted records, identity suggestions, price blockers, history, and evidence-readiness candidates.
-- \`summary.md\`: short human-readable readout.
+- `observations.sqlite3`: append-only SQLite ledger for the trial.
+- `observations.json`: canonical observations with raw source payload and provenance.
+- `report.json`: source status, persisted records, identity suggestions, price blockers, history, and evidence-readiness candidates.
+- `summary.md`: short human-readable readout.
 
 GitHub Actions runner storage is ephemeral. The workflow artifact is retained for seven days; it is not a permanent database service. Download the SQLite file if it must be retained. For long-term automatic operation, a stable persistent host/volume and backup policy must be approved separately.
 
