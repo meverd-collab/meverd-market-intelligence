@@ -76,7 +76,7 @@ The phase sequence is defined in [docs/PHASE_2.md](docs/PHASE_2.md):
 - Missing attributes remain unknown. Conflicts block strong candidates.
 - Strong candidates still require human confirmation.
 - No transitive clustering, auto-confirmation, source-record merge, live source request, or workflow execution.
-- Eleven focused offline unit tests were added. They have not yet been executed in a local project checkout or GitHub Actions.
+- Thirteen focused SKU identity tests are included. The full offline suite passed **55/55 tests** in PR validation run [47989014985](https://github.com/meverd-collab/meverd-market-intelligence/actions/runs/47989014985). No live marketplace requests were made by that test run.
 
 ## Still disabled / not yet implemented
 - Production collection and scheduled execution.
