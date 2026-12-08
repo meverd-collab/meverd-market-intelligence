@@ -25,7 +25,7 @@ Input may be the trial `report.json` object (with an `observations` array) or `o
 ## Ranking safeguards
 Proposed editable weights: comparable price 35%, availability/capacity 20%, seller credibility 20%, shipping/terms 15%, evidence transparency 10%. These weights are not yet a binding company policy.
 
-Scores are manually entered from 0 to 5 with evidence. The final score and rank remain blank unless all five scores are entered and verification status is **تأییدشده**. Ranking is scoped to product + marketplace source. Seller names across sources are not automatically merged. Filter rank 1–10 to view the top ten; fewer are shown when evidence is insufficient.
+Scores are manually entered from 0 to 5 with evidence. The final score and rank remain blank unless all five scores are entered and verification status is **تأییدشده**. Ranking is scoped to product + marketplace source + explicitly identified offer format. Seller names across sources are not automatically merged. Filter rank 1–10 to view the top ten; fewer are shown when evidence is insufficient.
 
 Offer format is classified as bulk, packaged, or unknown only when the source explicitly states it (for example, فله or بسته‌بندی). Unclear listings remain in the all-sellers sheet and are excluded from both dedicated format rankings. The offer format is also retained in the offer and history sheets.
 
