@@ -7,7 +7,7 @@ MODULE=importlib.util.module_from_spec(SPEC); assert SPEC and SPEC.loader; SPEC.
 
 class SupplierReportTests(unittest.TestCase):
     def observation(self, source="torob", sid="s1", at="2026-12-08T10:00:00+00:00"):
-        return {"observation_id":f"{source}-{sid}-{at}","source":source,"source_record_id":"listing",
+        return {"observation_id":f"{source}-{sid}-{at}","source":source,"source_record_id":"listing","record_type":"product_listing",
           "source_url":"https://example.test/offer","observed_at":at,"product":{"title":"Product","seller_offer_count_reported":1},
           "seller":{"id":sid,"name":"Vendor","city":"Tehran","price_unreliable":False},"price":{"amount":100,"currency":"unknown","price_kind":"asking"},
           "availability":"unknown","quality":{"issues":["currency_unknown"]},"raw":{}}
