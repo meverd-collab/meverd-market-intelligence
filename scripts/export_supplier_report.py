@@ -54,7 +54,7 @@ def _price_per_kg(product: dict, price: dict, title: str, sale_format: str):
             mass_kg = 1.0
     elif sale_format == "بسته‌بندی":
         # Explicit package mass from title; do not treat count/pack quantities as weight.
-        match = re.search(r"(?<![0-9])([0-9]+(?:[.,][0-9]+)?)\\s*(کیلوگرم|کیلو|گرم|kg|g)(?![a-z])", text)
+        match = re.search(r"(?<![0-9])([0-9]+(?:[.,][0-9]+)?)\s*(کیلوگرم|کیلو|گرم|kg|g)(?![a-z])", text)
         if match:
             qty = float(match.group(1).replace(",", "."))
             unit = match.group(2)
