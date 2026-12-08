@@ -38,4 +38,4 @@ compare_normalized_prices accepts two normalized results only when they share th
 - It does not calculate margin, profit, ROI, taxes, fees, or shipping.
 
 ## Offline acceptance coverage
-Tests cover Toman-to-Rial and Rial preservation, explicit currency parsing from Persian display text, unknown-currency blocking, shared confirmed-SKU identity, same-unit comparison, Toman-to-Rial and Rial preservation, explicit currency parsing from Persian display text, unknown-currency blocking, asking-price evidence, availability, package quantity/unit gates, immutable source observations, and no mixing of verified transactions with asking prices.
+Seventeen focused offline tests cover Toman-to-Rial and Rial preservation, explicit currency parsing from Persian display text, unknown-currency blocking, shared confirmed-SKU identity, same-unit comparison, asking-price evidence, availability, package quantity/unit gates, immutable source observations, and no mixing of verified transactions with asking prices.
