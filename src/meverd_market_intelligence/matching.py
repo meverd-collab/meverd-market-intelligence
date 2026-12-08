@@ -47,10 +47,40 @@ def _title(observation: MarketObservation) -> str:
     return normalize_title(str(value)) if isinstance(value, str) else ""
 
 
+_TOKEN_ALIASES = {
+    # Common marketplace wording for the same broad product class.
+    "نواری": "پهن",
+    "نوارچسب": "پهن",
+}
+
+
 def _tokens(title: str) -> set[str]:
-    return {
+    tokens = {
         token for token in re.findall(r"[0-9a-zآ-ی]+", title)
         if token not in _STOP_WORDS and len(token) > 1
+    }
+    return {_TOKEN_ALIASES.get(token, token) for token in tokens}
+
+
+def query_relevance(query: str, observation: MarketObservation) -> dict:
+    """Classify title relevance to the submitted query without dropping source rows."""
+    query_tokens = _tokens(normalize_title(query))
+    title = _title(observation)
+    title_tokens = _tokens(title)
+    overlap = query_tokens & title_tokens
+    score = round(len(overlap) / len(query_tokens), 4) if query_tokens else 0.0
+    status = (
+        "high" if score >= 0.75
+        else "partial" if score >= 0.5
+        else "low"
+    )
+    return {
+        "observation_id": observation.observation_id,
+        "source": observation.source.value,
+        "score": score,
+        "status": status,
+        "matched_terms": sorted(overlap),
+        "missing_terms": sorted(query_tokens - title_tokens),
     }
 
 
