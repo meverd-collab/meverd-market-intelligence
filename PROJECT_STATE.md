@@ -61,12 +61,22 @@ This verifies the bounded adapters and the tested code paths. It does **not** es
 - Divar excluded from source registry and workflow.
 
 ## Phase 2 — Market opportunity engine
-The next phase is defined in [docs/PHASE_2.md](docs/PHASE_2.md). Its order is:
+The phase sequence is defined in [docs/PHASE_2.md](docs/PHASE_2.md):
 1. Build a reviewable product-identity/SKU mapping layer; ambiguous candidates stay unresolved.
 2. Normalize comparable prices only when currency, unit, package quantity, and product identity are sufficiently verified.
 3. Define timestamped observation history with deduplication and source provenance; keep collection manual and bounded.
 4. Generate explainable opportunity signals only from comparable evidence, with missing inputs and confidence exposed.
 5. Produce a human-review report; no purchase or seller contact.
+
+### 2.1 Product identity/SKU review — prepared on feature branch
+- Branch: phase2/sku-identity-review-layer
+- PR: [#20](https://github.com/meverd-collab/meverd-market-intelligence/pull/20)
+- Adds deterministic identity extraction and pairwise review suggestions.
+- Extracts only explicit product-family phrases, structured/explicit brand and model, recognized dimensions, explicit package quantity, and variant descriptors.
+- Missing attributes remain unknown. Conflicts block strong candidates.
+- Strong candidates still require human confirmation.
+- No transitive clustering, auto-confirmation, source-record merge, live source request, or workflow execution.
+- Thirteen focused SKU identity tests are included. The full offline suite passed **55/55 tests** in PR validation run [47989014985](https://github.com/meverd-collab/meverd-market-intelligence/actions/runs/47989014985). No live marketplace requests were made by that test run.
 
 ## Still disabled / not yet implemented
 - Production collection and scheduled execution.
@@ -76,4 +86,4 @@ The next phase is defined in [docs/PHASE_2.md](docs/PHASE_2.md). Its order is:
 - Any automated commercial action.
 
 ## Next action
-Start Phase 2 with the product-identity review model and price-comparability contract. Do not enable scheduling or production collection as part of this phase. Any workflow run and merge requires separate explicit user approval.
+Review PR#20 and its offline tests. Do not merge or run workflows without separate explicit user approval.
