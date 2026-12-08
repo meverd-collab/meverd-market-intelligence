@@ -18,6 +18,16 @@ class SupplierReportTests(unittest.TestCase):
         self.assertEqual(offers[0]["seller_price_unreliable"],False)
         self.assertEqual(offers[0]["record_type"],"product_listing")
         self.assertEqual(offers[0]["reported_offer_count"],1)
+    def test_explicit_bulk_and_packaged_formats(self):
+        bulk=self.observation()
+        bulk["product"]["title"]="نخودچی فله یک کیلویی"
+        packaged=self.observation(sid="s2")
+        packaged["product"]["title"]="نخودچی بسته‌بندی ۵۰۰ گرمی"
+        unclear=self.observation(sid="s3")
+        unclear["product"]["title"]="نخودچی یک کیلویی"
+        rows,_=MODULE.collect_supplier_rows([bulk,packaged,unclear])
+        self.assertEqual([x["product_format"] for x in rows],["فله","بسته‌بندی‌شده","نامشخص"])
+
     def test_seller_identity_is_source_scoped(self):
         offers,ranks=MODULE.collect_supplier_rows([self.observation("torob","same"),self.observation("basalam","same")])
         self.assertEqual((len(offers),len(ranks)),(2,2))
