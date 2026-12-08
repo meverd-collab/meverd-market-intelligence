@@ -82,5 +82,20 @@ class SkuIdentityTests(unittest.TestCase):
         self.assertEqual(result["status"],"manual_review_required")
         self.assertIn("variants",result["missing_attributes"])
 
+
+    def test_candidate_fingerprint_is_independent_of_pair_order(self):
+        left=observation(Source.TOROB,"چسب پهن ۵ سانتی بسته ۶ عددی","t11",brand="Johnson",model="JB-6")
+        right=observation(Source.BASALAM,"چسب پهن ۵ سانتی بسته ۶ عددی","b11",brand="Johnson",model="JB-6")
+        forward=compare_sku_identity(left,right)
+        reverse=compare_sku_identity(right,left)
+        self.assertEqual(forward["identity_fingerprint"],reverse["identity_fingerprint"])
+
+    def test_partial_variant_overlap_still_flags_difference(self):
+        left=observation(Source.TOROB,"چسب پهن شفاف ضخیم ۵ سانتی بسته ۶ عددی","t12",brand="Johnson",model="JB-6")
+        right=observation(Source.BASALAM,"چسب پهن شفاف نازک ۵ سانتی بسته ۶ عددی","b12",brand="Johnson",model="JB-6")
+        result=compare_sku_identity(left,right)
+        self.assertIn("variants_conflict",result["conflicts"])
+        self.assertEqual(result["status"],"rejected_conflict")
+
 if __name__ == "__main__":
     unittest.main()
