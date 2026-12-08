@@ -118,6 +118,8 @@ def compare_sku_identity(left: MarketObservation, right: MarketObservation) -> d
         if set(a["variants"]).isdisjoint(b["variants"]):
             conflicts.append("variants_conflict")
     missing = [k for k in ("product_family","brand","model","dimensions","package") if a[k] is None or b[k] is None]
+    if bool(a["variants"]) != bool(b["variants"]):
+        missing.append("variants")
     same_source = left.source == right.source
     complete_equal = not conflicts and not missing and bool(compared)
     status = ("same_source_not_cross_market_candidate" if same_source else
