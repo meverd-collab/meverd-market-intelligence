@@ -5,7 +5,7 @@ from .normalize import normalize_observation, normalize_title
 from .quality import assess_observation
 from .matching import compare_product_pair, match_across_sources
 from .sku_identity import compare_sku_identity, extract_sku_identity
-from .price_normalization import normalize_comparable_price
+from .price_normalization import compare_normalized_prices, normalize_comparable_price
 
 __all__ = [
     "EvidenceType",
@@ -20,6 +20,7 @@ __all__ = [
     "compare_sku_identity",
     "extract_sku_identity",
     "normalize_comparable_price",
+    "compare_normalized_prices",
     "normalize_observation",
     "normalize_title",
 ]
