@@ -62,16 +62,16 @@ Implementation is in OBSERVATION_HISTORY.md and src/meverd_market_intelligence/o
 - Current implementation is deterministic and in-memory only. No database, file persistence, scheduler, or live request is introduced. Storage selection is deferred until backup/export and resource footprint are reviewed.
 
 ### 2.4 Opportunity signals and ranking
-Generate an opportunity candidate only when its evidence requirements are met. Each candidate should expose:
-- reviewed product identity and match quality,
-- sources and observation window,
-- comparable observed asking-price range (if available),
-- seller/listing coverage as a coverage indicator, not demand,
-- demand evidence separately, only if a trustworthy demand source is added,
-- competition and availability indicators,
-- missing inputs and risks,
-- confidence and a reproducible explanation,
-- next status: investigate, monitor, or reject.
+Implementation is in OPPORTUNITY_SIGNALS.md and src/meverd_market_intelligence/opportunity_signals.py.
+
+- evaluate_opportunity() creates a deterministic, reviewable candidate from canonical observations and already-normalized quotes.
+- Human SKU confirmation requires status=confirmed, a confirmed SKU ID, reviewer reference, and rationale.
+- Quotes must map to observations in the candidate, use the same reviewed SKU, be explicitly comparable, and share IRR currency and sale unit. Duplicate quotes per observation are not double-counted.
+- The 0–100 score measures evidence readiness only: human identity confirmation (20), multi-source coverage (20), comparable quotes (20), freshness (15), source provenance (15), and distinct seller coverage (10).
+- The score is not a demand, probability-of-success, profit, ROI, or arbitrage score.
+- Price dispersion is reported only as observed asking-price dispersion for comparable quotes, never as margin or buy/sell spread.
+- Demand remains unknown and unit economics remain null until separate verified demand and sourced cost inputs exist.
+- Output exposes observation IDs, source/time evidence, score components, rule version, rejected quote reasons, missing inputs, risks, and next action.
 
 Do not calculate margin, profit, ROI, or working-capital needs until sourced cost, logistics, fees, tax, and other required inputs are available and timestamped. No invented defaults.
 

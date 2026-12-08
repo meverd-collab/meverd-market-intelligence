@@ -89,8 +89,9 @@ The phase sequence is defined in [docs/PHASE_2.md](docs/PHASE_2.md):
 - PR#21 was merged to main (merge commit f0e3f7e981d50ba8fdd1aa8fa2bce3a951db7b7f).
 - Documentation: docs/PRICE_NORMALIZATION.md and docs/PHASE_2.md.
 
-### 2.3 Observation and price history — implemented on feature branch
-- Branch: phase2/observation-price-history
+### 2.3 Observation and price history — merged and offline-validated
+- PR#22: https://github.com/meverd-collab/meverd-market-intelligence/pull/22
+- Merge commit: 75f6043ce7b9ef3890780b2ee65829a6599f898a
 - Adds deterministic, in-memory history construction from canonical MarketObservation records.
 - Preserves every unique source observation and provenance; identical snapshots are retained while redundant change events are coalesced.
 - Detects first_seen, price_changed, availability_changed, and metadata_changed; exposes first/last seen timestamps and current state.
@@ -98,14 +99,25 @@ The phase sequence is defined in [docs/PHASE_2.md](docs/PHASE_2.md):
 - Uses source record ID, then source URL, as stable grouping keys; falls back to observation ID rather than guessing identity.
 - Absence is classified as disappeared only when a caller explicitly attests to a complete scan with a matching non-empty scan-scope ID; otherwise status remains unknown.
 - No database, persistent file store, scheduler, live request, or production collection is introduced.
-- Focused offline tests are authored in tests/test_observation_history.py; they have not yet been executed.
+- Eighteen focused history tests were added. The full offline suite passed 91/91 in PR validation run https://github.com/meverd-collab/meverd-market-intelligence/actions/runs/48003331944. No live marketplace requests were made.
+
+### 2.4 Opportunity signals and evidence-readiness ranking — prepared on feature branch
+- Branch: phase2/opportunity-signals-ranking
+- Adds deterministic evaluate_opportunity() and a versioned evidence-readiness score, not a profitability score.
+- Requires a reviewer reference and rationale for human-confirmed SKU identity before normalized quotes are used.
+- Rejects quotes outside candidate evidence, wrong SKU, incompatible units/currencies, invalid quotes, and duplicate quotes for one observation.
+- Exposes comparable asking-price dispersion only; no margin, arbitrage, ROI, or demand claim.
+- Demand remains unknown; unit economics remain null; missing cost and demand inputs are surfaced.
+- Focused offline tests are authored but not yet executed.
 
 ## Still disabled / not yet implemented
 - Production collection and scheduled execution.
 - Persistent product identity catalog and reviewed SKU-level mapping.
 - Durable observation/price-history storage.
-- Opportunity scoring and MEVERD manager integrations.
+- Persistent product identity catalog and reviewed SKU-level mapping.
+- Durable observation/price-history storage.
+- Opportunity signal implementation is under review; MEVERD manager integrations are not yet implemented.
 - Any automated commercial action.
 
 ## Next action
-Review the Phase 2.3 observation-history branch and its offline tests, then open a PR after explicit approval. Do not run GitHub Actions/live workflows or merge without separate explicit user approval.
+Review the Phase 2.4 opportunity-signal branch and its offline tests, then open a PR after explicit approval. Do not run GitHub Actions/live workflows or merge without separate explicit user approval.
