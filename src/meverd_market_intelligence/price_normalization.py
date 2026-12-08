@@ -25,17 +25,37 @@ _UNIT_ALIASES = {
 }
 
 
-def _explicit_currency(observation: MarketObservation) -> str | None:
+def _display_currency(price: Any) -> str | None:
+    text = price.original_text or ""
+    found = {
+        currency for pattern, currency in _CURRENCY_TEXT
+        if pattern.search(normalize_digits(text))
+    }
+    return next(iter(found)) if len(found) == 1 else None
+
+
+def _currency_conflict(observation: MarketObservation) -> bool:
     price = observation.price
     if price is None:
+        return False
+    text = price.original_text or ""
+    found = {
+        currency for pattern, currency in _CURRENCY_TEXT
+        if pattern.search(normalize_digits(text))
+    }
+    if len(found) > 1:
+        return True
+    display = next(iter(found)) if found else None
+    return price.currency in {"IRR", "IRT"} and display is not None and display != price.currency
+
+
+def _explicit_currency(observation: MarketObservation) -> str | None:
+    price = observation.price
+    if price is None or _currency_conflict(observation):
         return None
     if price.currency in {"IRR", "IRT"}:
         return price.currency
-    text = price.original_text or ""
-    for pattern, currency in _CURRENCY_TEXT:
-        if pattern.search(normalize_digits(text)):
-            return currency
-    return None
+    return _display_currency(price)
 
 
 def _package_quantity(observation: MarketObservation) -> tuple[Decimal | None, str | None]:
@@ -84,8 +104,11 @@ def normalize_comparable_price(
         blockers.append("evidence_is_not_asking_price")
     if price is not None and price.price_kind != "asking":
         blockers.append("price_kind_not_asking")
+    currency_conflict = _currency_conflict(observation)
     currency = _explicit_currency(observation)
-    if currency is None:
+    if currency_conflict:
+        blockers.append("currency_field_display_text_conflict")
+    elif currency is None:
         blockers.append("currency_unknown_or_unverified")
     if observation.availability != "available":
         blockers.append("availability_not_confirmed_available")
