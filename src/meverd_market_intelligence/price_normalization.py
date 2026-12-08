@@ -149,6 +149,8 @@ def compare_normalized_prices(left: dict[str, Any], right: dict[str, Any]) -> di
     left_sku, right_sku = left.get("confirmed_sku_id"), right.get("confirmed_sku_id")
     if not left_sku or left_sku != right_sku:
         blockers.append("confirmed_sku_id_mismatch")
+    if left.get("normalization_rule") != right.get("normalization_rule"):
+        blockers.append("normalization_rule_mismatch")
     if left.get("normalized_currency") != right.get("normalized_currency"):
         blockers.append("normalized_currency_mismatch")
     if not left.get("sale_unit") or left.get("sale_unit") != right.get("sale_unit"):
