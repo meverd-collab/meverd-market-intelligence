@@ -47,10 +47,17 @@ class PriceNormalizationTests(unittest.TestCase):
         self.assertEqual(result["raw_currency"], "IRT")
 
     def test_unknown_currency_can_be_resolved_only_from_explicit_text(self):
-        item = make_observation(currency="unknown", original_text="۳۵۰۰۰۰ ریال")
+        item = make_observation(amount=350000, currency="unknown", original_text="۳۵۰۰۰۰ ریال")
         result = normalize_comparable_price(item, confirmed_sku_id='SKU-TAPE-01')
         self.assertTrue(result["comparable"])
         self.assertEqual(result["normalized_package_amount"], "350000.0")
+
+
+    def test_conflicting_currency_field_and_display_text_are_blocked(self):
+        item = make_observation(currency="IRT", original_text="۱۲۰۰۰۰ ریال")
+        result = normalize_comparable_price(item, confirmed_sku_id="SKU-TAPE-01")
+        self.assertFalse(result["comparable"])
+        self.assertIn("currency_field_display_text_conflict", result["blockers"])
 
     def test_bare_unknown_currency_is_blocked(self):
         item = make_observation(currency="unknown", original_text="350000")
