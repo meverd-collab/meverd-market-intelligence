@@ -20,7 +20,7 @@ Input may be the trial `report.json` object (with an `observations` array) or `o
 4. **وزن‌ها** — editable proposed weights.
 5. **تاریخچه قیمت و موجودی** — seller observations included in the input, ordered by product, source, seller and time.
 
-Offer and ranking sheets also label supply format as bulk, packaged, or unknown. A per-kilogram asking price is shown only when currency and mass basis are explicit; otherwise it stays blank. Bulk and packaged rankings are kept separate.
+Offer and ranking sheets also label supply format as bulk, packaged, or unknown. A per-kilogram asking price is shown only when currency and mass basis are explicit; otherwise it stays blank. Exactly one explicit mass value is required. Multiple mass values, multipack/count wording, or unverified currency prevent normalization. A single explicit mass in a title such as «400 گرم» is enough to classify a packaged offer; bulk offers with an explicit mass such as «فله 2000 گرمی» are normalized against that mass. Bulk and packaged rankings are kept separate.
 
 ## Ranking safeguards
 Proposed editable weights: comparable price 35%, availability/capacity 20%, seller credibility 20%, shipping/terms 15%, evidence transparency 10%. These weights are not yet a binding company policy.
