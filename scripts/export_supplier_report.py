@@ -18,6 +18,36 @@ def load_observations(path: str | Path):
         raise ValueError("input_must_be_observation_array_or_report_with_observations")
     return _txt(data.get("query")), [x for x in data["observations"] if isinstance(x, dict)]
 
+def _classify_product_format(item, product, raw):
+    """Classify only when the listing explicitly states bulk or packaged supply."""
+    explicit = [
+        product.get("offer_format"), product.get("packaging_type"),
+        product.get("packaging"), raw.get("offer_format"),
+        raw.get("packaging_type"), raw.get("packaging"),
+    ]
+    for value in explicit:
+        if isinstance(value, str):
+            token = value.strip().casefold().replace("ي", "ی").replace("ك", "ک")
+            if token in {"bulk", "loose", "loose_bulk", "فله", "فله‌ای"}:
+                return "فله"
+            if token in {"packaged", "package", "بسته", "بسته‌بندی", "بسته بندی"}:
+                return "بسته‌بندی‌شده"
+    if product.get("is_bulk") is True or raw.get("is_bulk") is True:
+        return "فله"
+    title = " ".join(str(v) for v in (
+        product.get("title"), raw.get("title"), raw.get("title_fa")
+    ) if v)
+    title = title.replace("ي", "ی").replace("ك", "ک").replace("\u200c", " ")
+    normalized = " ".join(title.casefold().split())
+    if any(token in normalized for token in ("فله", "bulk", "loose")):
+        return "فله"
+    if any(token in normalized for token in (
+        "بسته بندی", "بسته‌بندی", "بسته ", "پک ", "packaged", "pack of"
+    )):
+        return "بسته‌بندی‌شده"
+    return "نامشخص"
+
+
 def collect_supplier_rows(observations):
     offers, latest = [], OrderedDict()
     for item in observations:
@@ -29,7 +59,7 @@ def collect_supplier_rows(observations):
         raw = item.get("raw") if isinstance(item.get("raw"), dict) else {}
         price = item.get("price") if isinstance(item.get("price"), dict) else {}
         row = {
-            "product": _txt(product.get("title")), "seller": _txt(seller.get("name")),
+            "product": _txt(product.get("title")), "product_format": _classify_product_format(item, product, raw), "seller": _txt(seller.get("name")),
             "seller_id": str(sid).strip(), "seller_city": _txt(seller.get("city")),
             "seller_price_unreliable": seller.get("price_unreliable"),
             "record_type": _txt(item.get("record_type")),
@@ -70,6 +100,8 @@ def build_workbook(input_path, output_path):
     wb = Workbook()
     guide=wb.active; guide.title="راهنما"
     rank=wb.create_sheet("رتبه‌بندی فروشندگان")
+    bulk_rank=wb.create_sheet("رتبه‌بندی فله")
+    packaged_rank=wb.create_sheet("رتبه‌بندی بسته‌بندی")
     offers=wb.create_sheet("پیشنهادهای فروش")
     weights=wb.create_sheet("وزن‌ها")
     history=wb.create_sheet("تاریخچه قیمت و موجودی")
@@ -102,6 +134,7 @@ def build_workbook(input_path, output_path):
         ["قفل رتبه‌بندی","امتیاز و رتبه فقط پس از تکمیل هر پنج معیار و انتخاب وضعیت «تأییدشده» محاسبه می‌شود."],
         ["وزن‌ها","پیشنهاد قابل ویرایش: قیمت ۳۵٪، موجودی ۲۰٪، اعتبار ۲۰٪، حمل/شرایط ۱۵٪، شفافیت ۱۰٪؛ هنوز سیاست نهایی شرکت نیست."],
         ["هویت فروشنده","فروشنده‌ها فقط در محدوده همان منبع یکتا می‌شوند؛ نام مشابه بین منابع خودکار ادغام نمی‌شود."],
+        ["تفکیک نوع عرضه","دو برگه مستقل برای فروشندگان فله و بسته‌بندی‌شده وجود دارد. نوع عرضه فقط با تصریح آگهی/منبع طبقه‌بندی می‌شود؛ موارد نامشخص فقط در فهرست کلی باقی می‌مانند."],
         ["رتبه برتر","برای نمایش ۱۰ فروشنده برتر، رتبه‌های ۱ تا ۱۰ را فیلتر کنید؛ اگر شواهد کافی نیست، تعداد کمتر می‌ماند."],
         ["محدودیت","آگهی، موجودی اعلامی یا امتیاز فروشگاه اثبات معامله، کیفیت فیزیکی یا ظرفیت پایدار نیست."],
         ["تاریخچه","این برگه فقط مشاهدات موجود در ورودی را نشان می‌دهد؛ روند زمانی نیازمند ورودی چند نوبت جمع‌آوری است."],
@@ -121,14 +154,14 @@ def build_workbook(input_path, output_path):
     weights["B7"].number_format="0%"
     for c in weights[7]: c.fill=PatternFill("solid",fgColor=pale)
 
-    setup(rank,{"A":24,"B":13,"C":22,"D":21,"E":18,"F":28,"G":35,"H":16,"I":17,"J":16,"K":19,"L":17,"M":17,"N":22,"O":24,"P":40})
+    setup(rank,{"A":24,"B":13,"C":22,"D":21,"E":18,"F":28,"G":35,"H":16,"I":17,"J":16,"K":19,"L":17,"M":17,"N":22,"O":24,"P":40,"Q":20})
     header(rank,["نام محصول","منبع","نام فروشنده","شناسه فروشنده در منبع","شهر فروشنده","شناسه مشاهده","لینک منبع",
       "امتیاز قیمت ۰-۵","امتیاز موجودی ۰-۵","امتیاز اعتبار ۰-۵","امتیاز حمل/شرایط ۰-۵","امتیاز شفافیت ۰-۵",
-      "امتیاز نهایی /۱۰۰","رتبه در محصول و منبع","وضعیت راستی‌آزمایی","شکاف شواهد"])
+      "امتیاز نهایی /۱۰۰","رتبه در محصول و منبع","وضعیت راستی‌آزمایی","شکاف شواهد","نوع عرضه"])
     end=max(2,len(rank_rows)+1)
     for i,x in enumerate(rank_rows,start=2):
         rank.append([x["product"],x["source"],x["seller"],x["seller_id"],x["seller_city"],x["observation_id"],x["url"],
-          None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"]])
+          None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"],x["product_format"]])
         rank.cell(i,13, f'''=IF(OR(A{i}="",C{i}="",O{i}<>"تأییدشده",COUNT(H{i}:L{i})<>5),"",ROUND((H{i}*'وزن‌ها'!$B$2+I{i}*'وزن‌ها'!$B$3+J{i}*'وزن‌ها'!$B$4+K{i}*'وزن‌ها'!$B$5+L{i}*'وزن‌ها'!$B$6)/5*100,1))''')
         rank.cell(i,14, f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$M$2:$M{end},">"&M{i}))')
     style(rank); rank.auto_filter.ref=f"A1:P{max(1,len(rank_rows)+1)}"
@@ -139,17 +172,38 @@ def build_workbook(input_path, output_path):
     rank.add_data_validation(status); status.add(f"O2:O{end}")
     rank["M1"].comment=Comment("بدون تکمیل هر پنج معیار و تأیید وضعیت، رتبه محاسبه نمی‌شود.","MEVERD")
 
-    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38})
-    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده"])
+    def add_rank_view(ws, selected_rows):
+        setup(ws,{"A":24,"B":13,"C":22,"D":21,"E":18,"F":28,"G":35,"H":16,"I":17,"J":16,"K":19,"L":17,"M":17,"N":22,"O":24,"P":40,"Q":20})
+        header(ws,["نام محصول","منبع","نام فروشنده","شناسه فروشنده در منبع","شهر فروشنده","شناسه مشاهده","لینک منبع",
+          "امتیاز قیمت ۰-۵","امتیاز موجودی ۰-۵","امتیاز اعتبار ۰-۵","امتیاز حمل/شرایط ۰-۵","امتیاز شفافیت ۰-۵",
+          "امتیاز نهایی /۱۰۰","رتبه در محصول و منبع","وضعیت راستی‌آزمایی","شکاف شواهد","نوع عرضه"])
+        last=max(2,len(selected_rows)+1)
+        for i,x in enumerate(selected_rows,start=2):
+            ws.append([x["product"],x["source"],x["seller"],x["seller_id"],x["seller_city"],x["observation_id"],x["url"],
+              None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"],x["product_format"]])
+            ws.cell(i,13,f'''=IF(OR(A{i}="",C{i}="",O{i}<>"تأییدشده",COUNT(H{i}:L{i})<>5),"",ROUND((H{i}*'وزن‌ها'!$B$2+I{i}*'وزن‌ها'!$B$3+J{i}*'وزن‌ها'!$B$4+K{i}*'وزن‌ها'!$B$5+L{i}*'وزن‌ها'!$B$6)/5*100,1))''')
+            ws.cell(i,14,f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{last},A{i},$B$2:$B{last},B{i},$M$2:$M{last},">"&M{i}))')
+        style(ws); ws.auto_filter.ref=f"A1:Q{max(1,len(selected_rows)+1)}"
+        ws.conditional_formatting.add(f"M2:M{last}",ColorScaleRule(start_type="num",start_value=0,start_color="F8696B",mid_type="num",mid_value=60,mid_color="FFEB84",end_type="num",end_value=100,end_color="63BE7B"))
+        scores=DataValidation(type="decimal",operator="between",formula1="0",formula2="5",allow_blank=True)
+        ws.add_data_validation(scores); scores.add(f"H2:L{last}")
+        verify=DataValidation(type="list",formula1='"تأییدشده,نیازمند راستی‌آزمایی,ردشده,اطلاعات ناکافی"',allow_blank=True)
+        ws.add_data_validation(verify); verify.add(f"O2:O{last}")
+
+    add_rank_view(bulk_rank,[x for x in rank_rows if x["product_format"]=="فله"])
+    add_rank_view(packaged_rank,[x for x in rank_rows if x["product_format"]=="بسته‌بندی‌شده"])
+
+    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38,"Z":20})
+    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده","نوع عرضه"])
     for x in offer_rows:
-        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"]])
+        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"],x["product_format"]])
     style(offers); offers.auto_filter.ref=f"A1:Y{max(1,len(offer_rows)+1)}"
 
-    setup(history,{"A":23,"B":22,"C":20,"D":13,"E":15,"F":12,"G":17,"H":21,"I":28,"J":34,"K":38})
-    header(history,["محصول","فروشنده","شناسه فروشنده","منبع","قیمت خام","ارز","موجودی","زمان مشاهده","شناسه مشاهده","لینک منبع","هشدار"])
+    setup(history,{"A":23,"B":22,"C":20,"D":13,"E":15,"F":12,"G":17,"H":21,"I":28,"J":34,"K":38,"L":20})
+    header(history,["محصول","فروشنده","شناسه فروشنده","منبع","قیمت خام","ارز","موجودی","زمان مشاهده","شناسه مشاهده","لینک منبع","هشدار","نوع عرضه"])
     for x in sorted(offer_rows,key=lambda v:(v["product"],v["source"],v["seller_id"],v["observed"])):
-        history.append([x["product"],x["seller"],x["seller_id"],x["source"],x["amount"],x["currency"],x["availability"],x["observed"],x["observation_id"],x["url"],x["issues"]])
-    style(history); history.auto_filter.ref=f"A1:K{max(1,len(offer_rows)+1)}"
+        history.append([x["product"],x["seller"],x["seller_id"],x["source"],x["amount"],x["currency"],x["availability"],x["observed"],x["observation_id"],x["url"],x["issues"],x["product_format"]])
+    style(history); history.auto_filter.ref=f"A1:L{max(1,len(offer_rows)+1)}"
     for ws in wb.worksheets:
         ws.sheet_properties.pageSetUpPr.fitToPage=True; ws.page_setup.fitToWidth=1; ws.page_setup.fitToHeight=0; ws.page_setup.orientation="landscape"
     out=Path(output_path); out.parent.mkdir(parents=True,exist_ok=True); wb.save(out)
