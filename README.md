@@ -39,6 +39,9 @@ Technical reachability does not establish commercial-use permission, an SLA, com
 ## Phase 2 — Market opportunity engine
 The next development phase covers reviewable product identity, strict price comparability, timestamped observation history, explainable opportunity signals, and human-review reports. See [docs/PHASE_2.md](docs/PHASE_2.md).
 
+## Durable local observation history
+The optional SQLite ledger is implemented with Python's standard library. See [docs/DURABLE_OBSERVATION_STORAGE.md](docs/DURABLE_OBSERVATION_STORAGE.md) for its append-only/idempotent API, persistence limits, and example. GitHub-hosted Actions runners are ephemeral; use a stable local disk or separately approved persistent volume for real retention.
+
 ## Local setup
 Requires Python 3.11 or newer.
 
