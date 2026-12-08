@@ -6,6 +6,7 @@ on:
     paths:
       - "src/meverd_market_intelligence/**"
       - "tests/**"
+      - "scripts/**"
       - ".github/workflows/sku-identity-offline.yml"
   workflow_dispatch:
 

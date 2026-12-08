@@ -24,12 +24,20 @@ The approved manual validation run [47983081770](https://github.com/meverd-colla
 - Offline validation passed 118/118 tests in [run 48004968469](https://github.com/meverd-collab/meverd-market-intelligence/actions/runs/48004968469).
 - No live marketplace requests or commercial actions were performed.
 
-## Phase 2.6 — durable observation storage (implementation under review)
+## Phase 2.6 — durable observation storage (merged)
+- PR #25 merged to main as commit `4e681b4998a0d6b94ef580fcfe0570e97b6a393d`; offline validation passed 128/128 tests in [run 48006893740](https://github.com/meverd-collab/meverd-market-intelligence/actions/runs/48006893740).
 - Adds standard-library SQLiteObservationStore as an append-only local observation ledger.
 - Uses canonical JSON + SHA-256, unique observation IDs, idempotent exact duplicates, conflict rejection, and atomic batch writes.
 - Reopens and reconstructs validated MarketObservation objects in deterministic order; can feed existing history and opportunity report APIs.
 - Local database files are ignored by Git. GitHub-hosted Actions storage is ephemeral and is not treated as durable storage.
 - No remote database, automated ingestion, scheduler, live collection, or commercial action is enabled.
+
+## Phase 2.7 — one-product live trial (prepared; not run)
+- Branch `phase2/product-live-trial` adds `scripts/run_product_trial.py` to query Torob, Digikala, and Basalam through existing read-only adapters, persist canonical observations in SQLite, and generate JSON + Markdown reports.
+- Trial is capped at 5 stored search observations per source, one Torob seller-offer request (maximum 20 offers), 20-second request timeouts, and 1 MB maximum response per request.
+- Adds isolated mocked orchestration tests under `scripts/tests/` and a manual-only Actions workflow guarded by `confirm_live_probe=YES`.
+- The workflow retains SQLite + JSON + Markdown outputs as a seven-day artifact; Actions runner disk itself is ephemeral.
+- Default proposed sample query: `ظرف غذای آلومینیومی یکبار مصرف`. No live query has been sent and no workflow has been run for this phase.
 
 ## Non-negotiable data and governance rules
 - Never fabricate prices, sales, demand, market share, costs, or margins.
@@ -43,10 +51,10 @@ The approved manual validation run [47983081770](https://github.com/meverd-colla
 
 ## Still not implemented
 - Persistent product/SKU review catalog.
-- Remote/shared durable storage and automated ingestion (local SQLite implementation is under review).
+- Long-term remote/shared database, backups, and automated ingestion.
 - Manager-agent integration and CEO report handoff.
 - Production/scheduled collection and monitoring.
 - Verified demand, acquisition cost, logistics, tax, platform fees, and unit economics.
 
 ## Next action
-Validate and review the Phase 2.6 SQLite storage implementation; keep collection and scheduling disabled.
+Review Phase 2.7 trial runner and tests, then obtain explicit approval before running its manual live workflow. Keep scheduled collection disabled.

@@ -1,0 +1,85 @@
+name: Product Live Trial (Manual, Read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: "نام یک محصول جدید برای جست‌وجو در ترب، دیجی‌کالا و باسلام"
+        required: true
+        default: "ظرف غذای آلومینیومی یکبار مصرف"
+        type: string
+      confirm_live_probe:
+        description: "برای ارسال درخواست‌های زنده فقط YES را انتخاب کن"
+        required: true
+        default: "NO"
+        type: choice
+        options:
+          - "NO"
+          - "YES"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meverd-product-live-trial
+  cancel-in-progress: false
+
+jobs:
+  product-trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require explicit live-run confirmation
+        env:
+          CONFIRM_LIVE_PROBE: ${{ inputs.confirm_live_probe }}
+        run: |
+          if [ "$CONFIRM_LIVE_PROBE" != "YES" ]; then
+            echo "Live marketplace requests were not approved. Select YES to proceed."
+            exit 1
+          fi
+
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run existing offline suite and product-trial unit tests
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m unittest discover -s tests -v
+          python -m unittest discover -s scripts/tests -v
+
+      - name: Run one bounded live product trial
+        env:
+          PYTHONPATH: src
+          PRODUCT_QUERY: ${{ inputs.query }}
+        run: |
+          python scripts/run_product_trial.py \
+            --query "$PRODUCT_QUERY" \
+            --output-dir trial-output
+
+      - name: Add trial summary
+        if: always()
+        run: |
+          if [ -f trial-output/summary.md ]; then
+            cat trial-output/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Product trial did not produce a summary." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Preserve trial outputs for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meverd-product-trial
+          path: |
+            trial-output/observations.sqlite3
+            trial-output/observations.json
+            trial-output/report.json
+            trial-output/summary.md
+          if-no-files-found: warn
+          retention-days: 7
