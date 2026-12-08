@@ -46,12 +46,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run existing offline suite and product-trial unit tests
+      - name: Run offline unit suite (includes product-trial tests)
         env:
           PYTHONPATH: src
         run: |
           python -m unittest discover -s tests -v
-          python -m unittest discover -s scripts/tests -v
 
       - name: Run one bounded live product trial
         env:
