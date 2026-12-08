@@ -54,7 +54,8 @@ class SupplierReportTests(unittest.TestCase):
         item["price"]["currency"]="unknown"
         offers,_=MODULE.collect_supplier_rows([item])
         self.assertIsNone(offers[0]["price_per_kg"])
-\n    def test_missing_observations_rejected(self):
+
+    def test_missing_observations_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"bad.json"; p.write_text('{"query":"x"}',encoding="utf-8")
             with self.assertRaises(ValueError): MODULE.load_observations(p)
