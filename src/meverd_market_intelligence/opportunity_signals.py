@@ -125,7 +125,7 @@ def evaluate_opportunity(
         }
 
     components = {
-        "human_confirmed_identity": 20 if confirmed else 0,
+        "human_confirmed_identity": 20 if confirmed and items else 0,
         "multi_source_coverage": 20 if len(sources) >= 2 else 0,
         "comparable_price_evidence": 20 if len(usable_quotes) >= 2 and same_quote_basis else 0,
         "evidence_freshness": 15 if fresh else 0,
