@@ -1,0 +1,100 @@
+# Phase 2 — Market Opportunity Engine
+
+## Objective
+Turn validated marketplace observations into explainable, reviewable opportunity hypotheses. Phase 2 must not confuse listings with sales, unverified asking prices with comparable prices, or similarity candidates with confirmed SKU identity.
+
+## Inputs and constraints
+- Sources in scope: Torob, Digikala, and Basalam.
+- Use only observations already collected through the bounded read-only adapters.
+- Preserve original source payloads, source identifiers, URLs when available, and observation timestamps.
+- Unknown currency, unit, package quantity, identity, or cost remains unknown; never fill gaps with estimates presented as facts.
+- Divar remains excluded.
+- No seller contact, purchasing, payment, listing publication, or other external commercial action.
+- Production/scheduled collection stays disabled. Any workflow run requires explicit user approval.
+
+## Work sequence
+
+### 2.1 Product identity and SKU review
+Create a deterministic identity layer that separates:
+- product family (e.g. wide adhesive tape),
+- brand,
+- model/type,
+- dimensions and technical specifications,
+- package quantity and sale unit,
+- exact SKU/variant when evidence supports it.
+
+Rules:
+- Keep source observations immutable.
+- Emit candidate links with evidence and confidence.
+- Conflicting specifications, brands, colors, variants, or package quantities block automatic confirmation.
+- Ambiguous pairs enter a human-review queue.
+- No automatic transitive clustering or silent merge.
+- Store reviewer decision and rationale if/when a persistent review store is introduced.
+
+### 2.2 Price comparability and normalization
+A price may be compared only when all required dimensions are sufficiently known:
+- confirmed or reviewed product identity,
+- explicit currency (IRR or IRT; never silently convert),
+- sale unit and package quantity,
+- price kind (asking price versus transaction price),
+- compatible condition/availability where relevant,
+- observation timestamp.
+
+Retain raw source price and raw display text alongside any normalized value. If any required dimension is unknown, mark the price as non-comparable and explain why. Do not infer Torob seller price currency/unit from a bare number.
+
+### 2.3 Observation and price history
+Design a minimal timestamped history that:
+- preserves every source observation and provenance,
+- deduplicates repeated snapshots without erasing meaningful changes,
+- distinguishes first-seen, last-seen, price-changed, availability-changed, and disappeared/unknown states,
+- records collection time separately from any source-reported update time,
+- supports bounded manual imports/probes first.
+
+Do not introduce a continuously running scheduler in this phase. Select the smallest storage mechanism only after its schema, backup/export, and resource footprint are reviewed.
+
+### 2.4 Opportunity signals and ranking
+Generate an opportunity candidate only when its evidence requirements are met. Each candidate should expose:
+- reviewed product identity and match quality,
+- sources and observation window,
+- comparable observed asking-price range (if available),
+- seller/listing coverage as a coverage indicator, not demand,
+- demand evidence separately, only if a trustworthy demand source is added,
+- competition and availability indicators,
+- missing inputs and risks,
+- confidence and a reproducible explanation,
+- next status: investigate, monitor, or reject.
+
+Do not calculate margin, profit, ROI, or working-capital needs until sourced cost, logistics, fees, tax, and other required inputs are available and timestamped. No invented defaults.
+
+### 2.5 Human-review output
+Produce a compact report/JSON export that lets a human inspect:
+- candidate identity and supporting observations,
+- price-comparability decisions and reasons,
+- evidence freshness and quality,
+- uncertainties and missing inputs,
+- score components and the rule version used.
+
+The report is advisory only. It cannot authorize purchases, seller contact, or other external actions.
+
+## Acceptance criteria
+1. Every proposed cross-source identity link has inspectable evidence and a review state.
+2. Conflicting or incomplete SKU attributes cannot be silently merged.
+3. Price comparison is blocked unless identity, currency, unit, package quantity, and price kind meet the documented rules.
+4. Raw values and normalized values are both retained; unknowns remain unknown.
+5. History records preserve source provenance and timestamps and can distinguish repeated snapshots from actual changes.
+6. Every opportunity signal can be reproduced from versioned rules and cited observations.
+7. Listing counts and seller counts are never labelled as sales or proven demand.
+8. No margin/profit claim is emitted without sourced, timestamped cost inputs.
+9. No scheduled/production collection or external commercial action is enabled.
+10. Offline tests cover identity conflicts, currency/unit/package mismatches, history deduplication, evidence freshness, and scoring gates before any live run is proposed.
+
+## Out of scope
+- Divar integration.
+- Automatic product/SKU merges.
+- Continuous scraping or scheduled collection.
+- Seller messaging, negotiation, purchases, payments, or listing publication.
+- Unsupported demand estimates or speculative margin calculations.
+- MEVERD manager automation until the candidate contract and human approval boundary are stable.
+
+## Phase 2 exit gate
+A reviewed candidate can be traced from its opportunity signal back to immutable source observations, and every comparison/scoring decision explains which evidence was accepted, rejected, or missing. User approval is required before merging implementation changes or running workflows.
