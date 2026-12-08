@@ -118,7 +118,8 @@ def _observation(source: str, item: dict[str, Any], observed_at: datetime) -> Ma
         issues.append("missing_or_unusable_asking_price")
 
     canonical_seed = json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    identity = f"{source}:{source_id or canonical_seed}:{observed_at.isoformat()}"
+    payload_digest = hashlib.sha256(canonical_seed.encode("utf-8")).hexdigest()
+    identity = f"{source}:{source_id or 'unknown'}:{observed_at.isoformat()}:{payload_digest}"
     observation_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
     return MarketObservation(
