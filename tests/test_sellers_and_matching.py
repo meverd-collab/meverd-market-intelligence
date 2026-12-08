@@ -6,6 +6,7 @@ from meverd_market_intelligence import (
     EvidenceType, MarketObservation, Price, Quality, RecordType, Source,
     compare_product_pair, match_across_sources,
 )
+from meverd_market_intelligence.matching import query_relevance
 from meverd_market_intelligence.collectors.torob import (
     SELLERS_URL, TorobClient, TorobRequestError, parse_torob_sellers,
 )
@@ -100,6 +101,25 @@ class CrossSourceMatchingTests(unittest.TestCase):
         self.assertFalse(result["auto_merged"])
         self.assertTrue(result["identity_match_candidate"])
         self.assertFalse(result["price_comparison_allowed"])
+
+    def test_torob_tape_synonym_can_match_persian_marketplace_wording(self):
+        left = observation(Source.TOROB, "چسب نواری ۵ سانتی", "torob-tape")
+        right = observation(Source.BASALAM, "چسب پهن عرض ۵ سانتی", "basalam-tape")
+        result = compare_product_pair(left, right)
+        self.assertEqual(result["status"], "high_confidence_candidate")
+        self.assertFalse(result["auto_merged"])
+
+    def test_query_relevance_recognizes_tape_synonym(self):
+        row = observation(Source.TOROB, "چسب نواری ۵ سانتی", "torob-query")
+        result = query_relevance("چسب پهن", row)
+        self.assertEqual(result["status"], "high")
+        self.assertEqual(result["score"], 1.0)
+
+    def test_query_relevance_flags_unrelated_glue_product_as_partial(self):
+        row = observation(Source.DIGIKALA, "چسب چوب شفاف پیوند", "digikala-wood-glue")
+        result = query_relevance("چسب پهن", row)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["score"], 0.5)
 
     def test_numeric_specification_conflict_rejects_match(self):
         left = observation(Source.TOROB, "چسب پهن ۵ سانتی", "torob-2")
