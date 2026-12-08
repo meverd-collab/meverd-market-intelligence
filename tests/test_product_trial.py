@@ -49,6 +49,7 @@ class FakeNestApi:
 
 
 class ProductTrialTests(unittest.TestCase):
+    """Offline orchestration tests; fake clients ensure no marketplace network calls."""
     def test_query_validation_trims_and_rejects_empty_or_long_values(self):
         self.assertEqual(validate_query("  محصول جدید  "), "محصول جدید")
         with self.assertRaises(ValueError):
