@@ -9,6 +9,9 @@ description = "Evidence-first, read-only market intelligence core for MEVERD"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+reports = ["openpyxl>=3.1,<4"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
