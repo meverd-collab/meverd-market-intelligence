@@ -21,8 +21,8 @@ def load_observations(path: str | Path):
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
-_MASS_RE = re.compile(r"(?<![0-9])([0-9]+(?:[.,][0-9]+)?)\\s*(کیلوگرم|کیلو|گرم|kg|g)(?![a-z])")
-_MULTIPACK_RE = re.compile(r"(?:\\b[0-9]+\\s*(?:عدد|عددی|بسته|پک)|(?:بسته|پک|کارتن)\\s*[0-9]+|چندتایی|دوتایی|سه\\s*تایی)", re.IGNORECASE)
+_MASS_RE = re.compile(r"(?<![0-9])([0-9]+(?:[.,][0-9]+)?)\s*(کیلوگرم|کیلو|گرم|kg|g)(?![a-z])")
+_MULTIPACK_RE = re.compile(r"(?:\b[0-9]+\s*(?:عدد|عددی|بسته|پک)|(?:بسته|پک|کارتن)\s*[0-9]+|چندتایی|دوتایی|سه\s*تایی)", re.IGNORECASE)
 
 def _mass_matches(title: str):
     text = (title or "").translate(_DIGITS).casefold()
