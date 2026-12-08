@@ -5,7 +5,7 @@ Convert a source asking price into an auditable IRR-per-sellable-unit value only
 
 ## Required gates
 A price is comparable only when all of the following hold:
-1. A human reviewer has confirmed the exact cross-source SKU. Similarity scores and strong SKU candidates are not confirmation.
+1. A human reviewer has assigned the same confirmed SKU identifier to the exact product across source records. Similarity scores and strong SKU candidates are not confirmation.
 2. A numeric asking price exists and the evidence type is asking_price.
 3. Currency is explicit as IRR or IRT, either in the canonical source field or in the original display text (ریال، تومان، تومن). A bare number is unknown.
 4. Availability is explicitly available.
@@ -29,7 +29,7 @@ normalize_comparable_price returns:
 - normalized price per unit;
 - a versioned normalization rule label.
 
-The source observation and raw payload remain unchanged. Unknown values remain unknown. Torob seller prices with unverified currency remain blocked. No comparison is emitted for unconfirmed SKU identity, unknown availability, or ambiguous package units.
+compare_normalized_prices accepts two normalized results only when they share the same confirmed SKU identifier, normalized currency, and sellable unit. The source observation and raw payload remain unchanged. Unknown values remain unknown. Torob seller prices with unverified currency remain blocked. No comparison is emitted for unconfirmed SKU identity, unknown availability, or ambiguous package units.
 
 ## Explicit limitations
 - This is not a universal unit-conversion engine. It currently normalizes package-level asking prices to an explicit sellable count unit.
@@ -38,4 +38,4 @@ The source observation and raw payload remain unchanged. Unknown values remain u
 - It does not calculate margin, profit, ROI, taxes, fees, or shipping.
 
 ## Offline acceptance coverage
-Tests cover Toman-to-Rial and Rial preservation, explicit currency parsing from Persian display text, unknown-currency blocking, identity confirmation, asking-price evidence, availability, package quantity/unit gates, immutable source observations, and no mixing of verified transactions with asking prices.
+Tests cover Toman-to-Rial and Rial preservation, explicit currency parsing from Persian display text, unknown-currency blocking, shared confirmed-SKU identity, same-unit comparison, Toman-to-Rial and Rial preservation, explicit currency parsing from Persian display text, unknown-currency blocking, asking-price evidence, availability, package quantity/unit gates, immutable source observations, and no mixing of verified transactions with asking prices.
