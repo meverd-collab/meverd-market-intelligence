@@ -12,24 +12,18 @@ Divar is excluded from the project scope and the validation workflow.
 The Torob adapter uses one bounded GET request to:
 - https://api.torob.com/v4/base-product/search/
 
-It requests one search page with a maximum of five results. It records product title, product key when available, source URL, image, and the raw source price field.
+It requests sequential public search pages with up to 50 cards per page, stopping at an empty/short page, a repeated page, a request error, or the explicit 1,000-page emergency safety ceiling. It records product title, product key when available, source URL, image, and the raw source price field.
 
 Important limitations:
 - The search-card price currency and sale unit are not confirmed by the endpoint contract used here. The adapter preserves the raw price but deliberately does not convert it into a canonical normalized price.
-- The seller adapter uses the public seller endpoint with a product key and requests one seller-offer page per product. Each manual validation is limited to one Torob search plus one seller-page request. Up to 50 returned offer rows are normalized. Seller identity, raw price, availability, source reliability flag, and raw payload are preserved. Numeric seller prices are stored with currency=unknown until independently confirmed. This is a technical adapter, not confirmation of official API support or commercial-use permission.
+- The seller adapter uses the public seller endpoint for every distinct Torob product key returned by search. It preserves every seller-offer row returned by each response; no local 20/50-row truncation is applied. Seller identity, raw price, availability, source reliability flag, and raw payload are preserved. Numeric seller prices are stored with currency=unknown until independently confirmed. This is a technical adapter, not confirmation of official API support or commercial-use permission.
 - Search-result presence does not prove a sale, demand, or stock availability.
 
 ## Digikala and Basalam
-Both use NestAPI public JSON search endpoints. Each adapter makes one GET request, with a 20-second timeout and a 1 MB response cap. Digikala returns up to five requested products; Basalam reads its first page only.
+Both use NestAPI public JSON search endpoints. Digikala uses documented page/limit parameters (20 products per page); Basalam uses its documented page parameter. Both are paged sequentially until an empty/repeated page; Digikala also stops on a short final page. Each request retains the 20-second timeout and 1 MB response cap.
 
 ## Validation workflow
-The validation workflow:
-1. Runs offline unit tests.
-2. Sends one read-only request to Torob.
-3. Sends one read-only request to Digikala and one to Basalam.
-4. Reports each source independently and fails the run if any source fails.
-
-Maximum: four read-only requests per manual probe: Torob search, one Torob seller page, Digikala search, and Basalam search. No retries, pagination loops, login, cookies, proxies, browser automation, stealth, or access-control bypass.
+The manual trial uses sequential pagination and reports page counts and stop reasons for each source. A later-page failure does not discard already collected pages. Repeated pages are detected to prevent infinite loops. An emergency ceiling of 1,000 pages per source is reported explicitly if reached. Torob seller requests are made for each distinct returned product key, and all returned offers are preserved. No retries, login, cookies, proxies, browser automation, stealth, CAPTCHA handling, or access-control bypass.
 
 ## Governance
 Production collection and scheduling remain disabled. The workflow is pull-request validation and manual dispatch only. Run only with explicit user approval. GitHub-hosted execution consumes Actions minutes.
