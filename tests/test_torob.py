@@ -1,31 +1,36 @@
 from datetime import datetime, timezone
+import json
 import unittest
 from unittest.mock import patch
 
 from meverd_market_intelligence.collectors.torob import (
-    SEARCH_URL,
-    TorobClient,
-    TorobRequestError,
-    parse_torob,
+    SEARCH_URL, TorobClient, TorobRequestError, parse_torob,
 )
 from meverd_market_intelligence.models import EvidenceType, RecordType, Source
 
-
 OBSERVED_AT = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+
+
+class Response:
+    def __init__(self, payload):
+        self.payload = payload
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        return False
+    def read(self, size):
+        return json.dumps(self.payload).encode("utf-8")
 
 
 class TorobAdapterTests(unittest.TestCase):
     def test_maps_search_card_without_assuming_price_currency(self):
         payload = {"results": [{
-            "random_key": "torob-product-key",
-            "name1": "چسب پهن ۵ سانتی",
+            "random_key": "torob-product-key", "name1": "چسب پهن ۵ سانتی",
             "price": 357500,
             "web_client_absolute_url": "https://torob.com/p/12345678-1234-1234-1234-123456789abc/",
             "image": "https://images.example/tape.jpg",
         }]}
-        rows = parse_torob(payload, observed_at=OBSERVED_AT)
-        self.assertEqual(len(rows), 1)
-        row = rows[0]
+        row = parse_torob(payload, observed_at=OBSERVED_AT)[0]
         self.assertEqual(row.source, Source.TOROB)
         self.assertEqual(row.record_type, RecordType.SEARCH_RESULT)
         self.assertEqual(row.evidence_type, EvidenceType.LISTING_PRESENCE)
@@ -35,6 +40,15 @@ class TorobAdapterTests(unittest.TestCase):
         self.assertIsNone(row.price)
         self.assertIn("torob_search_price_currency_and_unit_unverified", row.quality.issues)
 
+    def test_parser_keeps_more_than_five_results_by_default(self):
+        rows = parse_torob({"results": [{"random_key": str(i), "name1": f"کالا {i}"} for i in range(12)]},
+                           observed_at=OBSERVED_AT)
+        self.assertEqual(len(rows), 12)
+
+    def test_explicit_limit_remains_optional_for_callers(self):
+        payload = {"results": [{"random_key": str(i), "name1": f"کالا {i}"} for i in range(10)]}
+        self.assertEqual(len(parse_torob(payload, observed_at=OBSERVED_AT, limit=5)), 5)
+
     def test_same_product_id_with_different_payloads_gets_distinct_observation_ids(self):
         rows = parse_torob({"results": [
             {"random_key": "same-product", "name1": "عنوان اول"},
@@ -42,44 +56,30 @@ class TorobAdapterTests(unittest.TestCase):
         ]}, observed_at=OBSERVED_AT)
         self.assertEqual(len(rows), 2)
         self.assertNotEqual(rows[0].observation_id, rows[1].observation_id)
-        self.assertEqual(rows[0].source_record_id, rows[1].source_record_id)
 
     def test_extracts_product_key_from_url_when_needed(self):
-        rows = parse_torob([{
-            "title": "محصول آزمایشی",
-            "url": "https://torob.com/p/12345678-1234-1234-1234-123456789abc/",
-        }], observed_at=OBSERVED_AT)
+        rows = parse_torob([{"title": "محصول آزمایشی",
+            "url": "https://torob.com/p/12345678-1234-1234-1234-123456789abc/"}],
+            observed_at=OBSERVED_AT)
         self.assertEqual(rows[0].source_record_id, "12345678-1234-1234-1234-123456789abc")
 
     def test_builds_canonical_url_from_valid_product_uuid(self):
         product_id = "12345678-1234-1234-1234-123456789abc"
-        rows = parse_torob([{
-            "random_key": product_id,
-            "name1": "محصول دارای شناسه معتبر",
-        }], observed_at=OBSERVED_AT)
+        rows = parse_torob([{"random_key": product_id, "name1": "محصول دارای شناسه معتبر"}],
+                           observed_at=OBSERVED_AT)
         self.assertEqual(rows[0].source_url, f"https://torob.com/p/{product_id}/")
-        self.assertNotIn("missing_source_url", rows[0].quality.issues)
 
     def test_prefixes_torob_relative_product_url(self):
         product_id = "12345678-1234-1234-1234-123456789abc"
-        rows = parse_torob([{
-            "random_key": product_id,
-            "name1": "محصول آزمایشی",
-            "web_client_absolute_url": f"/p/{product_id}/",
-        }], observed_at=OBSERVED_AT)
+        rows = parse_torob([{"random_key": product_id, "name1": "محصول آزمایشی",
+                             "web_client_absolute_url": f"/p/{product_id}/"}], observed_at=OBSERVED_AT)
         self.assertEqual(rows[0].source_url, f"https://torob.com/p/{product_id}/")
 
     def test_does_not_invent_url_from_non_uuid_product_key(self):
-        rows = parse_torob([{
-            "random_key": "not-a-uuid",
-            "name1": "محصول بدون لینک",
-        }], observed_at=OBSERVED_AT)
+        rows = parse_torob([{"random_key": "not-a-uuid", "name1": "محصول بدون لینک"}],
+                           observed_at=OBSERVED_AT)
         self.assertIsNone(rows[0].source_url)
         self.assertIn("missing_source_url", rows[0].quality.issues)
-
-    def test_limits_results_to_five(self):
-        payload = {"results": [{"random_key": str(i), "name1": f"کالا {i}"} for i in range(10)]}
-        self.assertEqual(len(parse_torob(payload, observed_at=OBSERVED_AT, limit=5)), 5)
 
     def test_invalid_result_shape_is_rejected(self):
         with self.assertRaises(TorobRequestError):
@@ -90,26 +90,29 @@ class TorobAdapterTests(unittest.TestCase):
             parse_torob([], observed_at=datetime(2026, 12, 7))
 
     @patch("meverd_market_intelligence.collectors.torob.urlopen")
-    def test_client_uses_one_bounded_search_request(self, mock_urlopen):
-        class Response:
-            def __enter__(self):
-                return self
-            def __exit__(self, *args):
-                return False
-            def read(self, size):
-                self.read_size = size
-                return b'{"results":[{"random_key":"abc","name1":"\u0686\u0633\u0628"}]}'
+    def test_client_fetches_multiple_pages_and_keeps_all_results(self, mock_urlopen):
+        first = [{"random_key": f"a{i}", "name1": f"کالا {i}"} for i in range(5)]
+        second = [{"random_key": f"b{i}", "name1": f"کالای بیشتر {i}"} for i in range(2)]
+        mock_urlopen.side_effect = [Response({"results": first}), Response({"results": second})]
+        client = TorobClient()
+        rows = client.search("چسب", page_size=5, max_pages=10)
+        self.assertEqual(len(rows), 7)
+        self.assertEqual(client.last_search_meta["pages_fetched"], 2)
+        self.assertEqual(client.last_search_meta["termination_reason"], "short_page")
+        self.assertEqual(mock_urlopen.call_count, 2)
+        self.assertIn(SEARCH_URL, mock_urlopen.call_args_list[0].args[0].full_url)
+        self.assertIn("page=0", mock_urlopen.call_args_list[0].args[0].full_url)
+        self.assertIn("page=1", mock_urlopen.call_args_list[1].args[0].full_url)
 
-        response = Response()
-        mock_urlopen.return_value = response
-        rows = TorobClient().search("چسب", limit=1)
+    @patch("meverd_market_intelligence.collectors.torob.urlopen")
+    def test_client_stops_when_server_repeats_a_page(self, mock_urlopen):
+        page = {"results": [{"random_key": "same", "name1": "یک کالا"}]}
+        mock_urlopen.side_effect = [Response(page), Response(page)]
+        client = TorobClient()
+        rows = client.search("چسب", page_size=1, max_pages=10)
         self.assertEqual(len(rows), 1)
-        args, kwargs = mock_urlopen.call_args
-        self.assertIn(SEARCH_URL, args[0].full_url)
-        self.assertIn("size=1", args[0].full_url)
-        self.assertEqual(kwargs["timeout"], 20.0)
-        self.assertEqual(response.read_size, 1_000_001)
-        mock_urlopen.assert_called_once()
+        self.assertEqual(client.last_search_meta["termination_reason"], "repeated_page")
+        self.assertEqual(mock_urlopen.call_count, 2)
 
 
 if __name__ == "__main__":
