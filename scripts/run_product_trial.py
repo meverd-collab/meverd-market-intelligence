@@ -43,8 +43,14 @@ def _collect_pages(fetch_page, *, page_size: int, stop_on_short_page: bool) -> t
     seen_page_fingerprints: set[str] = set()
     pages_fetched = 0
     stop_reason = "safety_page_ceiling_reached"
+    page_error = None
     for page in range(1, MAX_PAGES_PER_SOURCE + 1):
-        rows = fetch_page(page)
+        try:
+            rows = fetch_page(page)
+        except Exception as exc:
+            stop_reason = "page_request_failed"
+            page_error = f"{type(exc).__name__}:{exc}"
+            break
         pages_fetched += 1
         if not rows:
             stop_reason = "empty_page"
@@ -58,8 +64,11 @@ def _collect_pages(fetch_page, *, page_size: int, stop_on_short_page: bool) -> t
         if stop_on_short_page and len(rows) < page_size:
             stop_reason = "short_final_page"
             break
-    return collected, {"pages_fetched": pages_fetched, "stop_reason": stop_reason,
-                       "safety_page_ceiling": MAX_PAGES_PER_SOURCE}
+    metadata = {"pages_fetched": pages_fetched, "stop_reason": stop_reason,
+                "safety_page_ceiling": MAX_PAGES_PER_SOURCE}
+    if page_error:
+        metadata["error"] = page_error
+    return collected, metadata
 
 
 def _write_json(path: Path, payload: Any) -> None:
@@ -128,7 +137,11 @@ def run_trial(
         statuses["torob"]["request_attempted"] = torob_pagination["pages_fetched"] > 0
         statuses["torob"]["pagination"] = torob_pagination
         observations.extend(torob_rows)
-        statuses["torob"]["status"] = "ok" if torob_rows else "no_results"
+        if torob_pagination.get("error"):
+            statuses["torob"]["status"] = "partial" if torob_rows else "failed"
+            statuses["torob"]["error"] = torob_pagination["error"]
+        else:
+            statuses["torob"]["status"] = "ok" if torob_rows else "no_results"
 
         # Fetch the complete seller-offer response for every distinct Torob product key.
         product_rows: dict[str, MarketObservation] = {}
@@ -173,7 +186,11 @@ def run_trial(
             statuses[source]["request_attempted"] = pagination["pages_fetched"] > 0
             statuses[source]["pagination"] = pagination
             observations.extend(rows)
-            statuses[source]["status"] = "ok" if rows else "no_results"
+            if pagination.get("error"):
+                statuses[source]["status"] = "partial" if rows else "failed"
+                statuses[source]["error"] = pagination["error"]
+            else:
+                statuses[source]["status"] = "ok" if rows else "no_results"
         except Exception as exc:
             statuses[source]["status"] = "failed"
             statuses[source]["error"] = f"{type(exc).__name__}:{exc}"
@@ -221,7 +238,7 @@ def run_trial(
         "report": str(out / "report.json"), "summary": str(out / "summary.md"),
     }
     failed = sum(1 for item in statuses.values() if item["status"] == "failed")
-    successful = sum(1 for item in statuses.values() if item["status"] in {"ok", "no_results"})
+    successful = sum(1 for item in statuses.values() if item["status"] in {"ok", "no_results", "partial"})
     payload["exit_status"] = "all_sources_failed" if successful == 0 else ("partial" if failed else "completed")
     return payload
 
