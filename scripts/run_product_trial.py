@@ -12,6 +12,7 @@ from meverd_market_intelligence.collectors import NestApiClient, TorobClient
 
 MAX_QUERY_LENGTH = 120
 MAX_PAGES_PER_SOURCE = 1000
+MAX_TOROB_SELLER_PRODUCTS = 1000
 
 
 def validate_query(query: str) -> str:
@@ -108,22 +109,38 @@ def run_trial(
         observations.extend(torob_rows)
         statuses["torob"]["status"] = "ok" if torob_rows else "no_results"
         statuses["torob"]["pagination"] = _meta(torob)
-        selected = next((item for item in torob_rows if item.source_record_id), None)
-        if selected is not None:
+        products_by_id = {}
+        for item in torob_rows:
+            if item.source_record_id:
+                products_by_id.setdefault(item.source_record_id, item)
+        seller_attempts = seller_successes = seller_failures = seller_offer_count = 0
+        for product_id, selected in list(products_by_id.items())[:MAX_TOROB_SELLER_PRODUCTS]:
+            seller_attempts += 1
+            statuses["torob"]["seller_request_attempted"] = True
             try:
-                statuses["torob"]["seller_request_attempted"] = True
                 offers = torob.sellers(
-                    selected.source_record_id,
+                    product_id,
                     product_title=(selected.product or {}).get("title"),
                     product_url=selected.source_url,
                 )
                 observations.extend(offers)
-                statuses["torob"]["seller_status"] = f"ok:{len(offers)}_offers"
+                seller_successes += 1
+                seller_offer_count += len(offers)
             except Exception as exc:
-                statuses["torob"]["seller_status"] = "failed"
-                statuses["torob"]["error"] = f"seller_probe:{type(exc).__name__}:{exc}"
-        else:
+                seller_failures += 1
+                statuses["torob"].setdefault("seller_errors", []).append(
+                    f"{product_id}:{type(exc).__name__}:{exc}"
+                )
+        statuses["torob"]["seller_products_available"] = len(products_by_id)
+        statuses["torob"]["seller_products_attempted"] = seller_attempts
+        statuses["torob"]["seller_products_guard"] = MAX_TOROB_SELLER_PRODUCTS
+        statuses["torob"]["seller_offer_count"] = seller_offer_count
+        if not products_by_id:
             statuses["torob"]["seller_status"] = "skipped:no_product_key"
+        elif seller_failures:
+            statuses["torob"]["seller_status"] = f"partial:{seller_successes}_products_ok:{seller_failures}_failed"
+        else:
+            statuses["torob"]["seller_status"] = f"ok:{seller_successes}_products:{seller_offer_count}_offers"
     except Exception as exc:
         statuses["torob"]["status"] = "failed"
         statuses["torob"]["error"] = f"{type(exc).__name__}:{exc}"
@@ -160,6 +177,7 @@ def run_trial(
             "pagination": "continue_until_source_end_or_repeated_page",
             "max_pages_per_source_emergency_guard": MAX_PAGES_PER_SOURCE,
             "torob_seller_offer_cap": None,
+            "torob_seller_product_probe_emergency_guard": MAX_TOROB_SELLER_PRODUCTS,
             "request_timeout_seconds": 20,
             "max_response_bytes_per_request": 1_000_000,
             "scheduled_execution": False,
@@ -180,10 +198,13 @@ def run_trial(
         "report": str(out / "report.json"), "summary": str(out / "summary.md"),
     }
     failed = sum(1 for item in statuses.values() if item["status"] == "failed")
+    seller_failures = int(statuses["torob"].get("seller_status", "").startswith("partial:"))
+    seller_guarded = statuses["torob"].get("seller_products_available", 0) > MAX_TOROB_SELLER_PRODUCTS
     guarded = sum(1 for item in statuses.values()
                   if item.get("pagination", {}).get("termination_reason") == "max_pages_safety_guard")
+    guarded += int(seller_guarded)
     successful = sum(1 for item in statuses.values() if item["status"] in {"ok", "no_results"})
-    payload["exit_status"] = "all_sources_failed" if successful == 0 else ("partial" if failed or guarded else "completed")
+    payload["exit_status"] = "all_sources_failed" if successful == 0 else ("partial" if failed or guarded or seller_failures else "completed")
     for item in statuses.values():
         if item.get("pagination", {}).get("termination_reason") == "max_pages_safety_guard":
             item["status"] = "partial_max_pages_guard_reached"
