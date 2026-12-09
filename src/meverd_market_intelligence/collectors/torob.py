@@ -1,6 +1,6 @@
-"""Bounded, read-only adapter for Torob's public product search endpoint.
+"""Read-only adapter for Torob public search and seller-offer endpoints.
 
-This adapter records bounded search-card and seller-offer observations. Seller prices retain unknown currency/unit until independently verified.
+Pagination and per-product seller fan-out are controlled by the trial orchestrator. Seller prices retain unknown currency/unit until independently verified.
 """
 
 from __future__ import annotations
@@ -250,7 +250,7 @@ def parse_torob_sellers(
 
 
 class TorobClient:
-    """One bounded GET request to Torob search; no seller-page fan-out."""
+    """Single-page Torob client; pagination and seller fan-out live in orchestration."""
 
     def __init__(
         self,
