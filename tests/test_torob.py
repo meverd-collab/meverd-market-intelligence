@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from meverd_market_intelligence.collectors.torob import (
-    SEARCH_URL, TorobClient, TorobRequestError, parse_torob,
+    SEARCH_URL, TorobClient, TorobRequestError, parse_torob, parse_torob_sellers,
 )
 from meverd_market_intelligence.models import EvidenceType, RecordType, Source
 
@@ -48,6 +48,15 @@ class TorobAdapterTests(unittest.TestCase):
     def test_explicit_limit_remains_optional_for_callers(self):
         payload = {"results": [{"random_key": str(i), "name1": f"کالا {i}"} for i in range(10)]}
         self.assertEqual(len(parse_torob(payload, observed_at=OBSERVED_AT, limit=5)), 5)
+
+    def test_seller_parser_keeps_more_than_fifty_offers_by_default(self):
+        payload = {"count": 70, "results": [
+            {"shop_id": i, "shop_name": f"فروشنده {i}", "price": 1000 + i}
+            for i in range(70)
+        ]}
+        rows = parse_torob_sellers(payload, product_id="product-1", observed_at=OBSERVED_AT)
+        self.assertEqual(len(rows), 70)
+        self.assertEqual(rows[-1].seller["id"], 69)
 
     def test_same_product_id_with_different_payloads_gets_distinct_observation_ids(self):
         rows = parse_torob({"results": [
