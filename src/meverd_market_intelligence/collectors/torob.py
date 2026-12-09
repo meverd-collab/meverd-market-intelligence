@@ -76,16 +76,19 @@ def parse_torob(
     payload: Any,
     *,
     observed_at: datetime | None = None,
-    limit: int = 5,
+    limit: int | None = None,
 ) -> list[MarketObservation]:
-    if not 1 <= limit <= 5:
-        raise ValueError("limit must be between 1 and 5")
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be positive when supplied")
     timestamp = observed_at or datetime.now(timezone.utc)
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
         raise ValueError("observed_at must be timezone-aware")
 
     observations = []
-    for card in _rows(payload)[:limit]:
+    cards = _rows(payload)
+    if limit is not None:
+        cards = cards[:limit]
+    for card in cards:
         product_id = _product_id(card)
         title = (
             card.get("name1") or card.get("title") or card.get("name")
@@ -171,19 +174,21 @@ def parse_torob_sellers(
     product_title: str | None = None,
     product_url: str | None = None,
     observed_at: datetime | None = None,
-    limit: int = 50,
+    limit: int | None = None,
 ) -> list[MarketObservation]:
-    """Map one Torob product's seller offers without assuming currency or unit."""
+    """Map every seller offer returned for one Torob product."""
     if not isinstance(product_id, str) or not product_id.strip():
         raise ValueError("product_id is required")
-    if not 1 <= limit <= 50:
-        raise ValueError("limit must be between 1 and 50")
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be positive when supplied")
     timestamp = observed_at or datetime.now(timezone.utc)
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
         raise ValueError("observed_at must be timezone-aware")
     rows, reported_count = _seller_rows(payload)
     observations = []
-    for index, row in enumerate(rows[:limit]):
+    if limit is not None:
+        rows = rows[:limit]
+    for index, row in enumerate(rows):
         raw_price = row.get("price")
         numeric_price = (
             raw_price if isinstance(raw_price, (int, float))
@@ -257,15 +262,15 @@ class TorobClient:
         self.timeout = timeout
         self.max_response_bytes = max_response_bytes
 
-    def search(self, query: str, *, limit: int = 5) -> list[MarketObservation]:
+    def search(self, query: str, *, limit: int = 50, page: int = 0) -> list[MarketObservation]:
         if not isinstance(query, str) or not query.strip():
             raise ValueError("query must be a non-empty string")
-        if not 1 <= limit <= 5:
-            raise ValueError("limit must be between 1 and 5")
+        if not 1 <= limit <= 50 or page < 0:
+            raise ValueError("limit must be 1..50 and page must be non-negative")
 
         url = SEARCH_URL + "?" + urlencode({
             "q": query.strip(),
-            "page": 0,
+            "page": page,
             "size": limit,
         })
         request = Request(url, headers={
@@ -288,7 +293,7 @@ class TorobClient:
             payload = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise TorobRequestError("torob: response was not valid UTF-8 JSON") from exc
-        return parse_torob(payload, limit=limit)
+        return parse_torob(payload)
 
     def sellers(
         self,
@@ -296,13 +301,13 @@ class TorobClient:
         *,
         product_title: str | None = None,
         product_url: str | None = None,
-        limit: int = 50,
+        limit: int | None = None,
     ) -> list[MarketObservation]:
-        """Fetch one bounded seller-offer response for a Torob product key."""
+        """Fetch and preserve every seller offer returned for a product key."""
         if not isinstance(product_id, str) or not product_id.strip():
             raise ValueError("product_id must be a non-empty string")
-        if not 1 <= limit <= 50:
-            raise ValueError("limit must be between 1 and 50")
+        if limit is not None and limit < 1:
+            raise ValueError("limit must be positive when supplied")
         url = SELLERS_URL + "?" + urlencode({
             "prk": product_id.strip(),
             "list_type": "products_info",
