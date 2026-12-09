@@ -10,9 +10,9 @@ Divar has been removed from the current source scope and this workflow. Torob re
 ## Execution
 - Runs on pull requests targeting main and by manual workflow dispatch.
 - Executes the offline Python unit-test suite first.
-- Sends one GET request to each source using the same single query.
-- Uses 20-second request timeouts and a 1 MB maximum response size per source.
-- Digikala requests up to five products; Basalam reads only its first page.
+- Uses sequential GET requests for each source using the same query.
+- Uses 20-second request timeouts and a 1 MB maximum response size per request.
+- Digikala pagination follows documented `page` and `limit` parameters; Basalam pagination follows its documented `page` parameter.
 - Attempts both sources even if one fails, then reports a failed/partial result.
 - No schedule, pagination loop, retry, authentication, cookies, proxy, browser automation, stealth, or access-control bypass.
 - No persistent writes or external business actions.
