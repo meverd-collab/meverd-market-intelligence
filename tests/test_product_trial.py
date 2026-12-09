@@ -30,12 +30,12 @@ class FakeTorob:
     def __init__(self):
         self.search_calls, self.seller_calls = [], []
 
-    def search(self, query, *, limit):
-        self.search_calls.append((query, limit))
-        return [observation("t-1", Source.TOROB, query)]
+    def search(self, query, *, limit, page):
+        self.search_calls.append((query, limit, page))
+        return [observation("t-1", Source.TOROB, query)] if page == 0 else []
 
-    def sellers(self, product_id, *, product_title, product_url, limit):
-        self.seller_calls.append((product_id, limit))
+    def sellers(self, product_id, *, product_title, product_url):
+        self.seller_calls.append(product_id)
         return []
 
 
@@ -43,9 +43,9 @@ class FakeNestApi:
     def __init__(self):
         self.calls = []
 
-    def search(self, source, query, *, limit):
-        self.calls.append((source, query, limit))
-        return [observation(f"{source}-1", Source(source), query)]
+    def search(self, source, query, *, limit, page):
+        self.calls.append((source, query, limit, page))
+        return [observation(f"{source}-1", Source(source), query)] if page == 1 else []
 
 
 class ProductTrialTests(unittest.TestCase):
@@ -67,9 +67,9 @@ class ProductTrialTests(unittest.TestCase):
             self.assertEqual(result["exit_status"], "completed")
             self.assertEqual(result["observation_count"], 3)
             self.assertEqual(result["source_counts"], {"basalam": 1, "digikala": 1, "torob": 1})
-            self.assertEqual(torob.search_calls, [("محصول آزمایشی", 5)])
-            self.assertEqual(torob.seller_calls, [("t-1", 20)])
-            self.assertEqual(len(nestapi.calls), 2)
+            self.assertEqual(torob.search_calls, [("محصول آزمایشی", 50, 0)])
+            self.assertEqual(torob.seller_calls, ["t-1"])
+            self.assertEqual(len(nestapi.calls), 3)
             for name in ("observations.sqlite3", "observations.json", "report.json", "summary.md"):
                 self.assertTrue((Path(directory) / name).exists())
 
@@ -88,7 +88,7 @@ class ProductTrialTests(unittest.TestCase):
 
     def test_source_failure_is_partial_without_losing_other_sources(self):
         class BrokenTorob:
-            def search(self, query, *, limit):
+            def search(self, query, *, limit, page):
                 raise RuntimeError("offline")
 
         with tempfile.TemporaryDirectory() as directory:
