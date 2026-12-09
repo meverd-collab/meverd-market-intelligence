@@ -173,7 +173,7 @@ def parse_basalam(payload: Any, *, observed_at: datetime | None = None) -> list[
 
 
 class NestApiClient:
-    """Small standard-library client; one GET per selected source."""
+    """Small standard-library client; one read-only GET per requested page."""
 
     def __init__(self, timeout: float = 20.0, max_response_bytes: int = MAX_RESPONSE_BYTES):
         if timeout <= 0 or max_response_bytes <= 0:
