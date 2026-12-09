@@ -73,7 +73,11 @@ def _summary_markdown(query: str, statuses: dict, counts: dict, report: dict) ->
     return "\n".join(lines) + "\n"
 
 
-def _meta(client) -> dict[str, Any]:
+def _meta(client, source: str | None = None) -> dict[str, Any]:
+    if source is not None:
+        by_source = getattr(client, "last_search_meta_by_source", {}) or {}
+        if source in by_source:
+            return dict(by_source[source])
     return dict(getattr(client, "last_search_meta", {}) or {})
 
 
@@ -176,8 +180,13 @@ def run_trial(
         "report": str(out / "report.json"), "summary": str(out / "summary.md"),
     }
     failed = sum(1 for item in statuses.values() if item["status"] == "failed")
+    guarded = sum(1 for item in statuses.values()
+                  if item.get("pagination", {}).get("termination_reason") == "max_pages_safety_guard")
     successful = sum(1 for item in statuses.values() if item["status"] in {"ok", "no_results"})
-    payload["exit_status"] = "all_sources_failed" if successful == 0 else ("partial" if failed else "completed")
+    payload["exit_status"] = "all_sources_failed" if successful == 0 else ("partial" if failed or guarded else "completed")
+    for item in statuses.values():
+        if item.get("pagination", {}).get("termination_reason") == "max_pages_safety_guard":
+            item["status"] = "partial_max_pages_guard_reached"
     return payload
 
 
