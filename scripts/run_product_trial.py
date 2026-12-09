@@ -45,13 +45,13 @@ def _collect_pages(fetch_page, *, page_size: int, stop_on_short_page: bool) -> t
     stop_reason = "safety_page_ceiling_reached"
     page_error = None
     for page in range(1, MAX_PAGES_PER_SOURCE + 1):
+        pages_fetched += 1
         try:
             rows = fetch_page(page)
         except Exception as exc:
             stop_reason = "page_request_failed"
             page_error = f"{type(exc).__name__}:{exc}"
             break
-        pages_fetched += 1
         if not rows:
             stop_reason = "empty_page"
             break
@@ -82,15 +82,23 @@ def _summary_markdown(query: str, statuses: dict, counts: dict, report: dict) ->
         f"- Observed at: {report['generated_at']}",
         f"- Total canonical observations: **{report['input_summary']['observation_count']}**",
         "", "## Source status", "",
-        "| Source | Status | Records persisted |", "|---|---|---:|",
+        "| Source | Status | Records persisted | Pages fetched | Stop reason |", "|---|---|---:|---:|---|",
     ]
     for source in ("torob", "digikala", "basalam"):
         item = statuses[source]
-        lines.append(f"| {source} | {item['status']} | {counts.get(source, 0)} |")
+        pagination = item.get("pagination", {})
+        lines.append(
+            f"| {source} | {item['status']} | {counts.get(source, 0)} | "
+            f"{pagination.get('pages_fetched', 0)} | {pagination.get('stop_reason', 'not_started')} |"
+        )
         if item.get("error"):
             lines.append(f"\n{source} error: {item['error']}")
-        if item.get("seller_status"):
-            lines.append(f"\nTorob seller probe: {item['seller_status']}")
+        if source == "torob" and item.get("seller_requests") is not None:
+            lines.append(
+                f"\nTorob seller requests: {item['seller_requests']}; "
+                f"successful products: {item.get('seller_products_succeeded', 0)}; "
+                f"failed products: {len(item.get('seller_products_failed', []))}"
+            )
     lines.extend([
         "", "## Evidence limitations", "",
         "- Listings and seller counts are not proof of completed sales or demand.",
