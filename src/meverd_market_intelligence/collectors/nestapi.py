@@ -161,6 +161,7 @@ class NestApiClient:
             raise ValueError("timeout and max_response_bytes must be positive")
         self.timeout, self.max_response_bytes = timeout, max_response_bytes
         self.last_search_meta: dict[str, Any] = {}
+        self.last_search_meta_by_source: dict[str, dict[str, Any]] = {}
 
     def _get_json(self, url: str, source: str) -> Any:
         request = Request(url, headers={"Accept": "application/json",
@@ -169,10 +170,18 @@ class NestApiClient:
             with urlopen(request, timeout=self.timeout) as response:
                 raw = response.read(self.max_response_bytes + 1)
         except HTTPError as exc:
-            # Providers may use 404 to indicate an empty search. Keep this explicit.
-            if exc.code == 404:
+            # Only documented no-result codes are treated as an empty page;
+            # a generic 404 must not hide a broken endpoint.
+            error_payload = {}
+            try:
+                error_payload = json.loads(exc.read(self.max_response_bytes + 1).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+                pass
+            error = error_payload.get("error", {}) if isinstance(error_payload, dict) else {}
+            code = error.get("code") if isinstance(error, dict) else error
+            if exc.code == 404 and code in {"NO_RESULTS", "NO_PRODUCTS_FOUND"}:
                 return {"success": True, "data": [] if source == "digikala" else {"products": []}}
-            raise SourceRequestError(f"{source}: HTTP {exc.code}") from exc
+            raise SourceRequestError(f"{source}: HTTP {exc.code} ({code or 'unspecified'})") from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise SourceRequestError(f"{source}: request failed: {exc}") from exc
         if len(raw) > self.max_response_bytes:
@@ -222,10 +231,12 @@ class NestApiClient:
                   if source == "digikala" else
                   parse_basalam({"success": True, "data": {"products": all_rows}}, observed_at=timestamp))
         unique = {item.observation_id: item for item in parsed}
-        self.last_search_meta = {
+        meta = {
             "pages_fetched": requests, "raw_results": len(all_rows),
             "unique_observations": len(unique), "termination_reason": reason,
             "page_size": page_size if source == "digikala" else None,
             "max_pages_guard": max_pages,
         }
+        self.last_search_meta = meta
+        self.last_search_meta_by_source[source] = meta
         return list(unique.values())
