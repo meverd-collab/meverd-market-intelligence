@@ -1,4 +1,4 @@
-name: Digikala Public JavaScript Asset Inspection
+name: Digikala Search Route Chunk Inspection
 
 on:
   workflow_dispatch:
@@ -12,16 +12,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: digikala-readonly-smoke
+  group: digikala-search-route-chunk-inspection
   cancel-in-progress: false
 
 jobs:
-  inspect-public-assets:
-    name: Inspect bounded public page JavaScript references
+  inspect-search-route:
+    name: Inspect exact public search route chunk
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Fetch public page and inspect linked JavaScript (read-only)
+      - name: Resolve search chunk from public build manifest (read-only)
         env:
           DIGIKALA_QUERY: ${{ inputs.query }}
         run: |
@@ -35,11 +35,9 @@ jobs:
           from urllib.parse import urljoin, urlparse
 
           ORIGIN = "https://www.digikala.com"
-          PAGE_PATH = "/search/"
-          MAX_REQUESTS = 4
+          MAX_REQUESTS = 3
           MAX_BODY = 500_000
           TIMEOUT = 12
-          MAX_ASSETS = 3
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -48,24 +46,21 @@ jobs:
           class ScriptParser(HTMLParser):
               def __init__(self):
                   super().__init__()
-                  self.scripts = []
+                  self.sources = []
               def handle_starttag(self, tag, attrs):
-                  if tag.lower() != "script":
-                      return
-                  attrs = dict(attrs)
-                  src = attrs.get("src")
-                  if src:
-                      self.scripts.append(src)
+                  if tag.lower() == "script":
+                      src = dict(attrs).get("src")
+                      if src:
+                          self.sources.append(src)
 
           query = os.environ.get("DIGIKALA_QUERY", "چسب پهن").strip()
           if not query or len(query) > 120:
               raise SystemExit("Invalid query: must contain 1..120 characters")
 
-          page_url = ORIGIN + PAGE_PATH + "?" + urllib.parse.urlencode({"q": query})
           opener = urllib.request.build_opener(NoRedirect)
 
           def get(url):
-              req = urllib.request.Request(
+              request = urllib.request.Request(
                   url,
                   headers={
                       "User-Agent": "MEVERD-readonly-market-probe/1.0",
@@ -73,116 +68,147 @@ jobs:
                   },
                   method="GET",
               )
-              with opener.open(req, timeout=TIMEOUT) as response:
-                  data = response.read(MAX_BODY + 1)
-                  return response.status, response.headers.get("Content-Type", ""), data
+              with opener.open(request, timeout=TIMEOUT) as response:
+                  body = response.read(MAX_BODY + 1)
+                  return response.status, response.headers.get("Content-Type", ""), body
 
+          page_url = ORIGIN + "/search/?" + urllib.parse.urlencode({"q": query})
           print(f"PAGE_REQUEST_URL={page_url}")
           print(f"REQUEST_BUDGET={MAX_REQUESTS}")
           print(f"MAX_BYTES_PER_RESPONSE={MAX_BODY}")
-          print("METHOD=GET")
           print("REDIRECTS_FOLLOWED=false")
           print("COOKIES_OR_AUTH=false")
           print("PROXY_OR_BYPASS=false")
           print("READ_ONLY=true")
 
           try:
-              status, content_type, raw = get(page_url)
+              status, content_type, page_body = get(page_url)
               print(f"PAGE_HTTP_STATUS={status}")
               print(f"PAGE_CONTENT_TYPE={content_type}")
-              print(f"PAGE_BYTES_READ={len(raw)}")
-              if len(raw) > MAX_BODY:
-                  print("RESULT=PAGE_RESPONSE_TOO_LARGE")
+              print(f"PAGE_BYTES_READ={len(page_body)}")
+              if len(page_body) > MAX_BODY:
+                  print("RESULT=PAGE_BODY_LIMIT_EXCEEDED")
                   raise SystemExit(0)
 
-              html = raw.decode("utf-8", errors="replace")
               parser = ScriptParser()
-              parser.feed(html)
-              candidates = []
-              for src in parser.scripts:
+              parser.feed(page_body.decode("utf-8", errors="replace"))
+              manifest_urls = []
+              for src in parser.sources:
                   absolute = urljoin(ORIGIN, src)
                   parsed = urlparse(absolute)
                   if (
                       parsed.scheme == "https"
                       and parsed.netloc == "www.digikala.com"
-                      and parsed.path.startswith("/_next/static/")
-                      and parsed.path.endswith(".js")
+                      and parsed.path.endswith("/_buildManifest.js")
                   ):
-                      if absolute not in candidates:
-                          candidates.append(absolute)
+                      manifest_urls.append(absolute)
 
-              # Prefer route-specific chunks, then other same-origin Next.js bundles.
-              candidates.sort(key=lambda u: (
-                  0 if "/search/" in urlparse(u).path.lower() else 1,
-                  0 if "/pages/" in urlparse(u).path.lower() else 1,
-                  u
-              ))
-              selected = candidates[:MAX_ASSETS]
-              print(f"HTML_SCRIPT_SRC_COUNT={len(parser.scripts)}")
-              print(f"ELIGIBLE_SAME_ORIGIN_NEXT_ASSETS={len(candidates)}")
-              print(f"SELECTED_ASSET_COUNT={len(selected)}")
+              manifest_urls = list(dict.fromkeys(manifest_urls))
+              print(f"BUILD_MANIFEST_COUNT={len(manifest_urls)}")
+              if not manifest_urls:
+                  print("RESULT=NO_PUBLIC_BUILD_MANIFEST_LINKED")
+                  raise SystemExit(0)
 
-              total_requests = 1
-              total_bytes = len(raw)
-              endpoint_pattern = re.compile(
-                  r"https?://api[.-]digikala\.com[^\s\"'<>]{0,180}"
-                  r"|/(?:v[0-9]+/)?(?:search|product|products)[^\s\"'<>]{0,140}",
+              manifest_url = manifest_urls[0]
+              print(f"BUILD_MANIFEST_URL={manifest_url}")
+              manifest_status, manifest_type, manifest_body = get(manifest_url)
+              print(f"MANIFEST_HTTP_STATUS={manifest_status}")
+              print(f"MANIFEST_CONTENT_TYPE={manifest_type}")
+              print(f"MANIFEST_BYTES_READ={len(manifest_body)}")
+              if len(manifest_body) > MAX_BODY:
+                  print("RESULT=MANIFEST_BODY_LIMIT_EXCEEDED")
+                  raise SystemExit(0)
+
+              manifest = manifest_body.decode("utf-8", errors="replace")
+              route_match = re.search(
+                  r'["\']/?search["\']\s*:\s*\[([^\]]*)\]',
+                  manifest,
                   re.IGNORECASE,
               )
-              search_context_pattern = re.compile(
-                  r".{0,100}(?:search|searchTerm|search_query|text-lenz|categoryCode).{0,160}",
-                  re.IGNORECASE,
-              )
+              route_name = "/search"
+              if not route_match:
+                  route_match = re.search(
+                      r'["\']/?search/\[categoryCode\]["\']\s*:\s*\[([^\]]*)\]',
+                      manifest,
+                      re.IGNORECASE,
+                  )
+                  route_name = "/search/[categoryCode]"
 
-              for index, asset_url in enumerate(selected, start=1):
-                  print(f"ASSET_{index}_URL={asset_url}")
-                  try:
-                      asset_status, asset_type, asset_raw = get(asset_url)
-                      total_requests += 1
-                      total_bytes += len(asset_raw)
-                      print(f"ASSET_{index}_HTTP_STATUS={asset_status}")
-                      print(f"ASSET_{index}_CONTENT_TYPE={asset_type}")
-                      print(f"ASSET_{index}_BYTES_READ={len(asset_raw)}")
-                      if len(asset_raw) > MAX_BODY:
-                          print(f"ASSET_{index}_RESULT=BODY_LIMIT_EXCEEDED")
-                          continue
-                      js = asset_raw.decode("utf-8", errors="replace")
-                      matches = []
-                      for match in endpoint_pattern.finditer(js):
-                          snippet = match.group(0)[:220]
-                          if snippet not in matches:
-                              matches.append(snippet)
-                          if len(matches) >= 12:
-                              break
-                      contexts = []
-                      for match in search_context_pattern.finditer(js):
-                          snippet = " ".join(match.group(0).split())[:220]
-                          if snippet not in contexts:
-                              contexts.append(snippet)
-                          if len(contexts) >= 8:
-                              break
-                      print(f"ASSET_{index}_API_OR_ROUTE_MATCH_COUNT={len(matches)}")
-                      for item in matches:
-                          print(f"ASSET_{index}_ROUTE_MATCH={item}")
-                      print(f"ASSET_{index}_SEARCH_CONTEXT_COUNT={len(contexts)}")
-                      for item in contexts:
-                          print(f"ASSET_{index}_SEARCH_CONTEXT={item}")
-                  except urllib.error.HTTPError as exc:
-                      total_requests += 1
-                      print(f"ASSET_{index}_HTTP_ERROR={exc.code}")
-                      if 300 <= exc.code < 400:
-                          print(f"ASSET_{index}_REDIRECT_LOCATION={exc.headers.get('Location', '<missing>')}")
-                  except Exception as exc:
-                      print(f"ASSET_{index}_ERROR={type(exc).__name__}: {exc}")
+              if not route_match:
+                  print("SEARCH_ROUTE_IN_MANIFEST=false")
+                  print("RESULT=SEARCH_ROUTE_CHUNK_NOT_RESOLVED")
+                  raise SystemExit(0)
 
-              print(f"TOTAL_HTTP_REQUESTS={total_requests}")
-              print(f"TOTAL_RESPONSE_BYTES_READ={total_bytes}")
-              print("RESULT=ASSET_INSPECTION_COMPLETE; route strings are leads only and must be validated before any collector is implemented.")
+              chunk_paths = re.findall(r'["\']([^"\']+\.js)["\']', route_match.group(1))
+              chunk_paths = [
+                  path for path in chunk_paths
+                  if path.startswith("static/") and ".." not in path.split("/")
+              ]
+              print(f"SEARCH_ROUTE_IN_MANIFEST=true")
+              print(f"SEARCH_ROUTE_NAME={route_name}")
+              print(f"SEARCH_ROUTE_CHUNK_COUNT={len(chunk_paths)}")
+              for path in chunk_paths[:12]:
+                  print(f"SEARCH_ROUTE_CHUNK_PATH={path}")
+
+              if not chunk_paths:
+                  print("RESULT=SEARCH_ROUTE_HAS_NO_SAFE_JS_CHUNK")
+                  raise SystemExit(0)
+
+              chunk_url = ORIGIN + "/_next/" + chunk_paths[0]
+              print(f"SELECTED_SEARCH_CHUNK_URL={chunk_url}")
+              chunk_status, chunk_type, chunk_body = get(chunk_url)
+              print(f"SEARCH_CHUNK_HTTP_STATUS={chunk_status}")
+              print(f"SEARCH_CHUNK_CONTENT_TYPE={chunk_type}")
+              print(f"SEARCH_CHUNK_BYTES_READ={len(chunk_body)}")
+              if len(chunk_body) > MAX_BODY:
+                  print("RESULT=SEARCH_CHUNK_BODY_LIMIT_EXCEEDED")
+                  raise SystemExit(0)
+
+              js = chunk_body.decode("utf-8", errors="replace")
+              patterns = [
+                  r"https?://api[.-]digikala\.com[^\s\"'<>]{0,180}",
+                  r"/(?:v[0-9]+/)?(?:search|product|products|category)[^\s\"'<>]{0,160}",
+                  r"(?:text-lenz|searchTerm|search_query|searchUrl|searchEndpoint)[^\s\"'<>]{0,160}",
+              ]
+              found = []
+              for pattern in patterns:
+                  for match in re.finditer(pattern, js, re.IGNORECASE):
+                      value = " ".join(match.group(0).split())[:220]
+                      if value not in found:
+                          found.append(value)
+                      if len(found) >= 20:
+                          break
+                  if len(found) >= 20:
+                      break
+
+              print(f"SEARCH_CHUNK_ROUTE_STRING_COUNT={len(found)}")
+              for value in found:
+                  print(f"SEARCH_CHUNK_ROUTE_STRING={value}")
+
+              context_terms = ("api.digikala.com", "text-lenz", "searchTerm", "search_query", "categoryCode")
+              contexts = []
+              lower = js.lower()
+              for term in context_terms:
+                  start = 0
+                  while len(contexts) < 12:
+                      pos = lower.find(term.lower(), start)
+                      if pos < 0:
+                          break
+                      snippet = " ".join(js[max(0, pos-140):min(len(js), pos+240)].split())[:380]
+                      if snippet not in contexts:
+                          contexts.append(snippet)
+                      start = pos + len(term)
+              print(f"SEARCH_CHUNK_CONTEXT_COUNT={len(contexts)}")
+              for value in contexts:
+                  print(f"SEARCH_CHUNK_CONTEXT={value}")
+
+              print("TOTAL_HTTP_REQUESTS=3")
+              print("RESULT=SEARCH_CHUNK_INSPECTED_ONLY; no discovered API endpoint was called.")
           except urllib.error.HTTPError as exc:
-              print(f"PAGE_HTTP_ERROR={exc.code} reason={exc.reason}")
+              print(f"HTTP_ERROR={exc.code} reason={exc.reason}")
               if 300 <= exc.code < 400:
-                  print(f"PAGE_REDIRECT_LOCATION={exc.headers.get('Location', '<missing>')}")
-              print("RESULT=PUBLIC_PAGE_REQUEST_FAILED")
+                  print(f"REDIRECT_LOCATION={exc.headers.get('Location', '<missing>')}")
+              print("RESULT=PUBLIC_ASSET_INSPECTION_FAILED")
           except Exception as exc:
               print(f"ERROR={type(exc).__name__}: {exc}")
               print("RESULT=INSPECTION_FAILED")
