@@ -5,7 +5,7 @@ sources:
     display_name: Torob
     status: search_and_seller_adapters_implemented_unverified
     access_method: torob_public_json_search_endpoint
-    allowed_scope: bounded public product search and one seller-offer page per approved probe, subject to current source rules
+    allowed_scope: paginated public product search and seller-offer reads for returned product keys, subject to current source rules
     collector_enabled: false
     notes:
       - Search endpoint is technically reachable based on prior approved probes.
@@ -23,7 +23,6 @@ sources:
       - NestAPI returned HTTP 200 and product JSON for the approved test query.
       - Adapter maps source records into the canonical observation contract.
       - Sequential page parameters are implemented from the provider documentation; actual completeness remains subject to live source behavior.
-      - Sequential page parameters are implemented from the provider documentation; actual completeness remains subject to live source behavior.
       - Commercial reuse, long-term availability, and service limits remain unverified.
       - Displayed prices are asking prices, not verified transaction prices.
 
@@ -36,6 +35,7 @@ sources:
     notes:
       - NestAPI returned HTTP 200 and product JSON for the approved test query.
       - Adapter maps source records into the canonical observation contract.
+      - Sequential page parameters are implemented from the provider documentation; actual completeness remains subject to live source behavior.
       - Commercial reuse, long-term availability, and service limits remain unverified.
       - Displayed prices are asking prices, not verified transaction prices.
 
