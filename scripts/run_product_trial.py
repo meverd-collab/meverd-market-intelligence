@@ -151,7 +151,7 @@ def run_trial(
             rows = nestapi.search(source, query, max_pages=MAX_PAGES_PER_SOURCE)
             observations.extend(rows)
             statuses[source]["status"] = "ok" if rows else "no_results"
-            statuses[source]["pagination"] = _meta(nestapi)
+            statuses[source]["pagination"] = _meta(nestapi, source)
         except Exception as exc:
             statuses[source]["status"] = "failed"
             statuses[source]["error"] = f"{type(exc).__name__}:{exc}"
@@ -203,6 +203,8 @@ def run_trial(
     guarded = sum(1 for item in statuses.values()
                   if item.get("pagination", {}).get("termination_reason") == "max_pages_safety_guard")
     guarded += int(seller_guarded)
+    if seller_guarded:
+        statuses["torob"]["seller_status"] = "partial_seller_product_guard_reached"
     successful = sum(1 for item in statuses.values() if item["status"] in {"ok", "no_results"})
     payload["exit_status"] = "all_sources_failed" if successful == 0 else ("partial" if failed or guarded or seller_failures else "completed")
     for item in statuses.values():
