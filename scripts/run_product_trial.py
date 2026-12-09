@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import json
+import hashlib
 from pathlib import Path
 import sys
 from typing import Any
@@ -11,8 +12,9 @@ from meverd_market_intelligence import SQLiteObservationStore, build_opportunity
 from meverd_market_intelligence.collectors import NestApiClient, TorobClient
 
 MAX_QUERY_LENGTH = 120
-MAX_RESULTS_PER_SOURCE = 5
-MAX_TOROB_SELLER_OFFERS = 20
+TOROB_PAGE_SIZE = 50
+DIGIKALA_PAGE_SIZE = 20
+MAX_PAGES_PER_SOURCE = 1000
 
 
 def validate_query(query: str) -> str:
@@ -26,6 +28,38 @@ def validate_query(query: str) -> str:
     if any(ord(char) < 32 for char in normalized):
         raise ValueError("product_query_contains_control_characters")
     return normalized
+
+
+def _page_fingerprint(rows: list[MarketObservation]) -> str:
+    """Stable fingerprint used to detect providers that ignore page numbers."""
+    payload = [item.raw for item in rows]
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _collect_pages(fetch_page, *, page_size: int, stop_on_short_page: bool) -> tuple[list[MarketObservation], dict[str, Any]]:
+    """Read sequential pages until exhaustion, repetition, or an emergency safety ceiling."""
+    collected: list[MarketObservation] = []
+    seen_page_fingerprints: set[str] = set()
+    pages_fetched = 0
+    stop_reason = "safety_page_ceiling_reached"
+    for page in range(1, MAX_PAGES_PER_SOURCE + 1):
+        rows = fetch_page(page)
+        pages_fetched += 1
+        if not rows:
+            stop_reason = "empty_page"
+            break
+        fingerprint = _page_fingerprint(rows)
+        if fingerprint in seen_page_fingerprints:
+            stop_reason = "repeated_page_provider_may_ignore_pagination"
+            break
+        seen_page_fingerprints.add(fingerprint)
+        collected.extend(rows)
+        if stop_on_short_page and len(rows) < page_size:
+            stop_reason = "short_final_page"
+            break
+    return collected, {"pages_fetched": pages_fetched, "stop_reason": stop_reason,
+                       "safety_page_ceiling": MAX_PAGES_PER_SOURCE}
 
 
 def _write_json(path: Path, payload: Any) -> None:
@@ -87,36 +121,57 @@ def run_trial(
     }
 
     try:
-        statuses["torob"]["request_attempted"] = True
-        torob_rows = torob.search(query, limit=MAX_RESULTS_PER_SOURCE)
+        torob_rows, torob_pagination = _collect_pages(
+            lambda page: torob.search(query, limit=TOROB_PAGE_SIZE, page=page - 1),
+            page_size=TOROB_PAGE_SIZE, stop_on_short_page=True,
+        )
+        statuses["torob"]["request_attempted"] = torob_pagination["pages_fetched"] > 0
+        statuses["torob"]["pagination"] = torob_pagination
         observations.extend(torob_rows)
         statuses["torob"]["status"] = "ok" if torob_rows else "no_results"
-        selected = next((item for item in torob_rows if item.source_record_id), None)
-        if selected is not None:
+
+        # Fetch the complete seller-offer response for every distinct Torob product key.
+        product_rows: dict[str, MarketObservation] = {}
+        for item in torob_rows:
+            if item.source_record_id:
+                product_rows.setdefault(item.source_record_id, item)
+        seller_successes = 0
+        seller_failures = []
+        seller_requests = 0
+        for product_id, selected in product_rows.items():
+            seller_requests += 1
             try:
-                statuses["torob"]["seller_request_attempted"] = True
                 offers = torob.sellers(
-                    selected.source_record_id,
+                    product_id,
                     product_title=(selected.product or {}).get("title"),
                     product_url=selected.source_url,
-                    limit=MAX_TOROB_SELLER_OFFERS,
                 )
                 observations.extend(offers)
-                statuses["torob"]["seller_status"] = f"ok:{len(offers)}_offers"
+                seller_successes += 1
             except Exception as exc:
-                statuses["torob"]["seller_status"] = "failed"
-                statuses["torob"]["error"] = f"seller_probe:{type(exc).__name__}:{exc}"
-        else:
-            statuses["torob"]["seller_status"] = "skipped:no_product_key"
+                seller_failures.append({
+                    "product_id": product_id,
+                    "error": f"{type(exc).__name__}:{exc}",
+                })
+        statuses["torob"]["seller_requests"] = seller_requests
+        statuses["torob"]["seller_products_succeeded"] = seller_successes
+        statuses["torob"]["seller_products_failed"] = seller_failures
     except Exception as exc:
         statuses["torob"]["status"] = "failed"
         statuses["torob"]["error"] = f"{type(exc).__name__}:{exc}"
 
     for source in ("digikala", "basalam"):
         try:
-            statuses[source]["request_attempted"] = True
-            rows = nestapi.search(source, query, limit=MAX_RESULTS_PER_SOURCE)
-            rows = rows[:MAX_RESULTS_PER_SOURCE]
+            page_size = DIGIKALA_PAGE_SIZE if source == "digikala" else 1
+            rows, pagination = _collect_pages(
+                lambda page, selected_source=source: nestapi.search(
+                    selected_source, query, limit=DIGIKALA_PAGE_SIZE, page=page
+                ),
+                page_size=page_size,
+                stop_on_short_page=(source == "digikala"),
+            )
+            statuses[source]["request_attempted"] = pagination["pages_fetched"] > 0
+            statuses[source]["pagination"] = pagination
             observations.extend(rows)
             statuses[source]["status"] = "ok" if rows else "no_results"
         except Exception as exc:
@@ -141,11 +196,11 @@ def run_trial(
         "generated_at": timestamp.isoformat(),
         "collection_policy": {
             "read_only": True,
-            "max_results_per_source": MAX_RESULTS_PER_SOURCE,
-            "torob_search_requests": int(statuses["torob"]["request_attempted"]),
-            "torob_seller_requests": int(statuses["torob"].get("seller_request_attempted", False)),
-            "digikala_search_requests": int(statuses["digikala"]["request_attempted"]),
-            "basalam_search_requests": int(statuses["basalam"]["request_attempted"]),
+            "pagination_page_safety_ceiling": MAX_PAGES_PER_SOURCE,
+            "torob_search_requests": int(statuses["torob"].get("pagination", {}).get("pages_fetched", 0)),
+            "torob_seller_requests": int(statuses["torob"].get("seller_requests", 0)),
+            "digikala_search_requests": int(statuses["digikala"].get("pagination", {}).get("pages_fetched", 0)),
+            "basalam_search_requests": int(statuses["basalam"].get("pagination", {}).get("pages_fetched", 0)),
             "request_timeout_seconds": 20,
             "max_response_bytes_per_request": 1_000_000,
             "scheduled_execution": False,
