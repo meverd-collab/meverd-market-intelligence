@@ -177,6 +177,8 @@ def run_trial(
         statuses["torob"]["seller_requests"] = seller_requests
         statuses["torob"]["seller_products_succeeded"] = seller_successes
         statuses["torob"]["seller_products_failed"] = seller_failures
+        if seller_failures and statuses["torob"]["status"] == "ok":
+            statuses["torob"]["status"] = "partial"
     except Exception as exc:
         statuses["torob"]["status"] = "failed"
         statuses["torob"]["error"] = f"{type(exc).__name__}:{exc}"
@@ -247,7 +249,8 @@ def run_trial(
     }
     failed = sum(1 for item in statuses.values() if item["status"] == "failed")
     successful = sum(1 for item in statuses.values() if item["status"] in {"ok", "no_results", "partial"})
-    payload["exit_status"] = "all_sources_failed" if successful == 0 else ("partial" if failed else "completed")
+    has_partial = any(item["status"] == "partial" for item in statuses.values())
+    payload["exit_status"] = "all_sources_failed" if successful == 0 else ("partial" if failed or has_partial else "completed")
     return payload
 
 
