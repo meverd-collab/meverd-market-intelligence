@@ -7,6 +7,7 @@ from meverd_market_intelligence.collectors.torob import (
     TorobClient,
     TorobRequestError,
     parse_torob,
+    parse_torob_sellers,
 )
 from meverd_market_intelligence.models import EvidenceType, RecordType, Source
 
@@ -80,6 +81,20 @@ class TorobAdapterTests(unittest.TestCase):
     def test_limits_results_to_five(self):
         payload = {"results": [{"random_key": str(i), "name1": f"کالا {i}"} for i in range(10)]}
         self.assertEqual(len(parse_torob(payload, observed_at=OBSERVED_AT, limit=5)), 5)
+
+    def test_default_search_parser_preserves_all_returned_cards(self):
+        payload = {"results": [{"random_key": str(i), "name1": f"کالا {i}"} for i in range(12)]}
+        self.assertEqual(len(parse_torob(payload, observed_at=OBSERVED_AT)), 12)
+
+    def test_default_seller_parser_preserves_all_returned_offers(self):
+        payload = {"results": [
+            {"shop_id": i, "shop_name": f"فروشگاه {i}", "price": 1000 + i}
+            for i in range(60)
+        ], "count": 60}
+        rows = parse_torob_sellers(
+            payload, product_id="product-1", product_title="کالا", observed_at=OBSERVED_AT
+        )
+        self.assertEqual(len(rows), 60)
 
     def test_invalid_result_shape_is_rejected(self):
         with self.assertRaises(TorobRequestError):
