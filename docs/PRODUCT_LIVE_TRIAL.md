@@ -6,10 +6,10 @@ Run one manually requested, read-only product query through the Torob, Digikala,
 ## Collection and pagination
 - One query string, 2–120 characters.
 - No fixed five-result cap and no fixed seller-offer cap.
-- Torob: page-based search (page starts at 0, page size 50) until an empty/short page, a repeated page, or the emergency page guard. The seller endpoint's full returned offer list is retained.
+- Torob: page-based search (page starts at 0, page size 50) until an empty/short page, a repeated page, or the emergency page guard. Seller details are requested for every discovered product key (up to the 1,000-product emergency guard), and each seller response is retained in full.
 - Digikala through NestAPI: page starts at 1, 20 results per page, until an empty/short page, a repeated page, or the emergency page guard.
 - Basalam through NestAPI: page starts at 1; continue until an empty page or a repeated page because the published endpoint documents `page` but not a page-size parameter.
-- Emergency guard: at most 1,000 pages per source to prevent infinite loops if a provider ignores page numbers. Reaching it marks the source/run partial, not complete.
+- Emergency guards: at most 1,000 pages per source and at most 1,000 Torob product-detail seller probes. These are runaway-loop/request protections, not five- or twenty-result truncation. Reaching a guard marks the run partial, not complete.
 - Repeated-page fingerprints prevent a provider that ignores pagination from duplicating the same page forever.
 - Per-source report includes pages fetched, raw results, unique observations, and termination reason.
 - 20-second timeout and 1 MB maximum response per request. Provider throttling, outages, or access restrictions can still interrupt collection; this is not a guarantee of every listing on a marketplace.
