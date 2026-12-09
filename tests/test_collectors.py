@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 import unittest
+from unittest.mock import patch
+from urllib.parse import urlparse, parse_qs
 
 from meverd_market_intelligence.collectors.nestapi import (
     ENDPOINTS,
@@ -75,6 +77,39 @@ class NestApiAdapterTests(unittest.TestCase):
         self.assertEqual(row.seller["city"], "تبریز")
         self.assertIsNone(row.source_url)
         self.assertIn("missing_source_url", row.quality.issues)
+
+    @patch("meverd_market_intelligence.collectors.nestapi.urlopen")
+    def test_digikala_client_sends_documented_page_and_limit(self, mock_urlopen):
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, size):
+                return b'{"success":true,"data":[]}'
+
+        mock_urlopen.return_value = Response()
+        NestApiClient().search("digikala", "چسب", limit=20, page=3)
+        request = mock_urlopen.call_args.args[0]
+        params = parse_qs(urlparse(request.full_url).query)
+        self.assertEqual(params["page"], ["3"])
+        self.assertEqual(params["limit"], ["20"])
+
+    @patch("meverd_market_intelligence.collectors.nestapi.urlopen")
+    def test_basalam_client_sends_page_parameter(self, mock_urlopen):
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, size):
+                return b'{"success":true,"data":{"products":[]}}'
+
+        mock_urlopen.return_value = Response()
+        NestApiClient().search("basalam", "چسب", page=4)
+        request = mock_urlopen.call_args.args[0]
+        params = parse_qs(urlparse(request.full_url).query)
+        self.assertEqual(params["page"], ["4"])
 
     def test_non_success_envelope_is_rejected(self):
         with self.assertRaises(SourceRequestError):

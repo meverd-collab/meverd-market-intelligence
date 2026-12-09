@@ -5,12 +5,12 @@ Run one bounded, read-only product query through the existing Torob, Digikala, a
 
 ## Current execution limits
 - One query string, 2–120 characters.
-- Up to 5 search observations per marketplace.
-- Torob: one search request and at most one seller-offer request for the first returned item with a source key; seller rows capped at 20.
-- Digikala: one first-page search request, up to 5 requested results.
-- Basalam: one first-page search request, up to 5 requested results (the provider may return more; the existing adapter preserves its returned records).
+- Torob: sequential search pages of up to 50 cards; seller-offer requests for every distinct returned product key, preserving every row returned by each seller response.
+- Digikala: sequential pages of 20 results using the documented `page` and `limit` parameters.
+- Basalam: sequential pages using the documented `page` parameter; all returned products are retained.
+- Pagination stops on an empty page, a short Digikala/Torob page, an identical repeated page, a request failure, or the explicit 1,000-page emergency safety ceiling per source. Stop reason and pages fetched are recorded. Earlier pages remain in the report if a later page fails.
 - 20-second request timeout and 1 MB maximum response per request.
-- No retries, pagination, browser automation, authentication, cookies, proxies, or access-control circumvention.
+- No automatic retries, browser automation, authentication, cookies, proxies, CAPTCHA handling, or access-control circumvention.
 - No scheduled execution, writes to marketplaces, seller contact, purchase, or commercial action.
 
 ## Run from GitHub

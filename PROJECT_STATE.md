@@ -4,9 +4,9 @@
 Build a lightweight, evidence-first market intelligence engine for Iranian marketplaces. It collects permitted public observations, normalizes them, links comparable products, tracks changes, and produces auditable opportunity signals.
 
 ## Current source scope
-- **Torob** — bounded public search and seller-offer adapters implemented and live-probed.
-- **Digikala** — bounded NestAPI search adapter implemented and live-probed, with access limitations documented.
-- **Basalam** — bounded NestAPI search adapter implemented and live-probed.
+- **Torob** — read-only paginated search adapter (50 cards/page) and per-product seller-offer collection implemented; live completeness of multi-page collection is not yet verified.
+- **Digikala** — read-only NestAPI pagination implemented using documented page/limit parameters (20/page); live multi-page completeness is not yet verified.
+- **Basalam** — read-only NestAPI page traversal implemented; live multi-page completeness is not yet verified.
 - **Divar** — explicitly excluded.
 
 ## Collector validation
@@ -32,12 +32,15 @@ The approved manual validation run [47983081770](https://github.com/meverd-colla
 - Local database files are ignored by Git. GitHub-hosted Actions storage is ephemeral and is not treated as durable storage.
 - No remote database, automated ingestion, scheduler, live collection, or commercial action is enabled.
 
-## Phase 2.7 — one-product live trial (prepared; not run)
-- Branch `phase2/product-live-trial` adds `scripts/run_product_trial.py` to query Torob, Digikala, and Basalam through existing read-only adapters, persist canonical observations in SQLite, and generate JSON + Markdown reports.
-- Trial is capped at 5 stored search observations per source, one Torob seller-offer request (maximum 20 offers), 20-second request timeouts, and 1 MB maximum response per request.
-- Adds isolated mocked orchestration tests under `scripts/tests/` and a manual-only Actions workflow guarded by `confirm_live_probe=YES`.
-- The workflow retains SQLite + JSON + Markdown outputs as a seven-day artifact; Actions runner disk itself is ephemeral.
-- Default proposed sample query: `ظرف غذای آلومینیومی یکبار مصرف`. No live query has been sent and no workflow has been run for this phase.
+## Phase 2.7 — paginated one-product live trial (implemented; not run after pagination changes)
+- Branch `feature/market-database-audit` updates `scripts/run_product_trial.py` to query all accessible pages from Torob, Digikala, and Basalam through read-only adapters, persist canonical observations in SQLite, and generate JSON + Markdown reports.
+- Torob requests up to 50 search cards per page and requests seller offers for every distinct returned product key; all offer rows in each response are preserved.
+- Digikala uses 20 results per page; Basalam uses its documented page parameter. Earlier pages remain in the report if a later page fails.
+- Repeated-page detection prevents endless loops. An emergency safety ceiling of 1,000 pages per source is reported explicitly if reached.
+- Request timeout remains 20 seconds and maximum response size remains 1 MB per request.
+- Offline orchestration/adapter tests were updated but have not been run. No Actions workflow or live marketplace request was executed for these changes.
+- The manual-only Actions workflow remains guarded by `confirm_live_probe=YES`; Actions runner storage and its seven-day artifact are not permanent multi-day storage.
+- The source pages and seller responses still require an explicitly approved live probe to confirm actual completeness and provider behavior.
 
 ## Non-negotiable data and governance rules
 - Never fabricate prices, sales, demand, market share, costs, or margins.
@@ -49,12 +52,17 @@ The approved manual validation run [47983081770](https://github.com/meverd-colla
 - Before a run, disclose purpose, expected resource use, external network activity, and side effects.
 - No purchase, payment, seller contact, shipment, or external business commitment is authorized.
 
+## Phase 2.8 — read-only market database audit (prepared on this branch)
+- Adds `scripts/audit_market_database.py`, offline tests, and `docs/MARKET_DATABASE_AUDIT.md`.
+- The audit reads an existing SQLite ledger without changing it and exports JSON/CSV coverage, source/day counts, seller identity counts, missingness, timestamp bounds, and invalid-record counts.
+- PR #40 is open as Draft; not merged. No tests or Actions were run for this audit.
+
 ## Still not implemented
 - Persistent product/SKU review catalog.
-- Long-term remote/shared database, backups, and automated ingestion.
+- Long-term remote/shared database, backups, and automated ingestion. The CLI can use a stable SQLite path, but the GitHub-hosted runner remains ephemeral; no shared storage provider has been selected.
 - Manager-agent integration and CEO report handoff.
 - Production/scheduled collection and monitoring.
 - Verified demand, acquisition cost, logistics, tax, platform fees, and unit economics.
 
 ## Next action
-Review Phase 2.7 trial runner and tests, then obtain explicit approval before running its manual live workflow. Keep scheduled collection disabled.
+Review the updated pagination and audit changes in PR #40. Do not run Actions or live marketplace probes until the user explicitly approves the expected request volume and GitHub Actions cost. Keep scheduled collection disabled.

@@ -5,11 +5,11 @@ sources:
     display_name: Torob
     status: search_and_seller_adapters_implemented_unverified
     access_method: torob_public_json_search_endpoint
-    allowed_scope: bounded public product search and one seller-offer page per approved probe, subject to current source rules
+    allowed_scope: paginated public product search and seller-offer reads for returned product keys, subject to current source rules
     collector_enabled: false
     notes:
       - Search endpoint is technically reachable based on prior approved probes.
-      - Seller-offer adapter is implemented for one product page per approved probe; endpoint response and commercial-use permission still require validation.
+      - Seller-offer adapter requests every distinct product key returned by search; all rows in each returned seller response are retained. Endpoint response and commercial-use permission still require validation.
       - Search-card price currency and sale unit remain unverified and are preserved as raw values.
       - Search results and seller counts are not verified sales or demand.
 
@@ -22,6 +22,7 @@ sources:
     notes:
       - NestAPI returned HTTP 200 and product JSON for the approved test query.
       - Adapter maps source records into the canonical observation contract.
+      - Sequential page parameters are implemented from the provider documentation; actual completeness remains subject to live source behavior.
       - Commercial reuse, long-term availability, and service limits remain unverified.
       - Displayed prices are asking prices, not verified transaction prices.
 
@@ -34,6 +35,7 @@ sources:
     notes:
       - NestAPI returned HTTP 200 and product JSON for the approved test query.
       - Adapter maps source records into the canonical observation contract.
+      - Sequential page parameters are implemented from the provider documentation; actual completeness remains subject to live source behavior.
       - Commercial reuse, long-term availability, and service limits remain unverified.
       - Displayed prices are asking prices, not verified transaction prices.
 
@@ -44,6 +46,6 @@ global_controls:
   manual_probe_enabled: true
   production_collection_enabled: false
   scheduled_collection_enabled: false
-  max_requests_per_manual_probe: 4
+  max_pages_per_source_safety_ceiling: 1000
   stop_switch: true
   secrets_in_repository: forbidden

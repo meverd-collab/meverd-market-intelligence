@@ -173,7 +173,7 @@ def parse_basalam(payload: Any, *, observed_at: datetime | None = None) -> list[
 
 
 class NestApiClient:
-    """Small standard-library client; one GET per selected source."""
+    """Small standard-library client; one read-only GET per requested page."""
 
     def __init__(self, timeout: float = 20.0, max_response_bytes: int = MAX_RESPONSE_BYTES):
         if timeout <= 0 or max_response_bytes <= 0:
@@ -181,19 +181,17 @@ class NestApiClient:
         self.timeout = timeout
         self.max_response_bytes = max_response_bytes
 
-    def search(self, source: str, query: str, *, limit: int = 5, page: int = 1) -> list[MarketObservation]:
+    def search(self, source: str, query: str, *, limit: int = 20, page: int = 1) -> list[MarketObservation]:
         if source not in ENDPOINTS:
             raise ValueError("source must be 'digikala' or 'basalam'")
         if not isinstance(query, str) or not query.strip():
             raise ValueError("query must be a non-empty string")
-        if not 1 <= limit <= 5 or page != 1:
-            raise ValueError("only limit 1..5 and first page are supported")
+        if limit < 1 or page < 1:
+            raise ValueError("limit and page must be positive")
 
-        params = {"q": query.strip()}
+        params = {"q": query.strip(), "page": str(page)}
         if source == "digikala":
             params["limit"] = str(limit)
-        else:
-            params["page"] = "1"
         url = ENDPOINTS[source] + "?" + urlencode(params)
         request = Request(url, headers={
             "Accept": "application/json",
