@@ -67,7 +67,7 @@ class ProductTrialTests(unittest.TestCase):
             self.assertEqual(result["observation_count"], 18)
             self.assertEqual(result["source_counts"], {"basalam": 6, "digikala": 6, "torob": 6})
             self.assertEqual(torob.search_calls, [("محصول آزمایشی", 1000)])
-            self.assertEqual(torob.seller_calls, ["t-0"])
+            self.assertEqual(torob.seller_calls, [f"t-{i}" for i in range(6)])
             self.assertEqual(len(nestapi.calls), 2)
             self.assertIsNone(result["collection_policy"]["fixed_result_cap_per_source"])
             self.assertIsNone(result["collection_policy"]["torob_seller_offer_cap"])
