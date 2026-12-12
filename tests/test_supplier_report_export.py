@@ -134,6 +134,9 @@ class SupplierReportTests(unittest.TestCase):
             self.assertEqual(ranking["S1"].value,"اولویت بررسی شواهد")
             self.assertEqual(offers["AC1"].value,"امتیاز ارتباط")
             self.assertEqual(offers["AD1"].value,"وضعیت ارتباط")
+            self.assertEqual(offers["AE1"].value,"مقدار فروش نرمال‌شده")
+            self.assertEqual(offers["AO1"].value,"مجاز برای مقایسه قیمت؟")
+            self.assertEqual(offers["AQ1"].value,"دامنه قیمت نرمال‌شده")
             self.assertIn("COUNTIFS",ranking["S2"].value)
             self.assertIn("تأییدشده",ranking["M2"].value)
 
