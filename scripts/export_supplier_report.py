@@ -81,7 +81,7 @@ def _quantity_evidence(product: dict, title: str) -> dict:
                 base = n * (1000 if unit in ("لیتر", "l") else 1)
                 base_unit = "ml"
             elif dimension == "length":
-                base = n * (100 if unit in ("متر", "m") else 10 if unit in ("سانتیمتر", "سانتی‌متر", "cm") else 1)
+                base = n * (1000 if unit in ("متر", "m") else 10 if unit in ("سانتیمتر", "سانتی‌متر", "cm") else 1)
                 base_unit = "mm"
             else:
                 base, base_unit = n, "count"
