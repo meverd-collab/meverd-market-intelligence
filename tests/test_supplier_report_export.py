@@ -111,6 +111,31 @@ class SupplierReportTests(unittest.TestCase):
         self.assertEqual(offers[0]["evidence_coverage"],"شواهد نسبتاً کامل")
         self.assertEqual(offers[0]["relevance_status"],"مرتبط")
 
+    def test_workbook_contains_evidence_and_relevance_columns(self):
+        try:
+            import openpyxl
+        except ImportError:
+            self.skipTest("openpyxl optional dependency is not installed")
+        item=self.observation()
+        item["product"]["title"]="لواشک آلو"
+        item["price"].update({"amount":100,"currency":"IRT"})
+        with tempfile.TemporaryDirectory() as d:
+            source=Path(d)/"report.json"
+            output=Path(d)/"report.xlsx"
+            source.write_text(json.dumps({"query":"لواشک","observations":[item]},ensure_ascii=False),encoding="utf-8")
+            result=MODULE.build_workbook(source,output)
+            wb=openpyxl.load_workbook(output,data_only=False)
+            ranking=wb["رتبه‌بندی فروشندگان"]
+            offers=wb["پیشنهادهای فروش"]
+            self.assertEqual(result["evidence_scored_rows"],1)
+            self.assertEqual(result["relevance_labeled_rows"],1)
+            self.assertEqual(ranking["R1"].value,"امتیاز کیفیت شواهد /۱۰۰")
+            self.assertEqual(ranking["S1"].value,"اولویت بررسی شواهد")
+            self.assertEqual(offers["AC1"].value,"امتیاز ارتباط")
+            self.assertEqual(offers["AD1"].value,"وضعیت ارتباط")
+            self.assertIn("COUNTIFS",ranking["S2"].value)
+            self.assertIn("تأییدشده",ranking["M2"].value)
+
     def test_missing_observations_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"bad.json"; p.write_text('{"query":"x"}',encoding="utf-8")
