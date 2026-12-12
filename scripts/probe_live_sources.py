@@ -69,7 +69,7 @@ def main() -> int:
     rendered = json.dumps(result, ensure_ascii=False, indent=2)
     print(rendered)
     with open("live-probe-report.json", "w", encoding="utf-8") as handle:
-        handle.write(rendered + "\\n")
+        handle.write(rendered + "\n")
     # Provider errors are diagnostic outcomes, not script crashes.
     return 0
 
