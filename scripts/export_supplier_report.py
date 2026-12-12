@@ -37,7 +37,7 @@ def _mass_matches(title: str):
 
 def _sale_format(product: dict, title: str) -> str:
     text = (title or "").translate(_DIGITS).casefold()
-    if any(token in text for token in ("فله", "به صورت فله", "عمده کیلویی", "کیلویی فله")):
+    if any(token in text for token in ("فله", "به صورت فله", "عمده کیلویی", "کیلویی فله", "هر کیلو", "هرکیلو", "کیلویی")):
         return "فله"
     if any(token in text for token in ("بسته", "پاکت", "قوطی", "پک", "کارتن", "جعبه")):
         return "بسته‌بندی"
@@ -113,6 +113,9 @@ def _quantity_evidence(product: dict, title: str) -> dict:
                 dim, factor, base_unit = bulk_units[sale_unit]
                 matches.append({"dimension": dim, "quantity": float(factor), "base_unit": base_unit,
                                 "raw_value": 1, "raw_unit": sale_unit, "source": "structured_sale_unit"})
+            elif any(term in text for term in ("هر کیلو", "هرکیلو", "کیلویی")):
+                matches.append({"dimension": "mass", "quantity": 1000.0, "base_unit": "g",
+                                "raw_value": 1, "raw_unit": "کیلو", "source": "title_explicit_basis"})
     pack_count = bool(_PACK_COUNT_RE.search(text))
     dimensions = {m["dimension"] for m in matches}
     if len(matches) != 1 or len(dimensions) != 1 or pack_count:
