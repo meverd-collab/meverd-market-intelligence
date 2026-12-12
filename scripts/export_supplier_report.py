@@ -43,6 +43,8 @@ def _sale_format(product: dict, title: str) -> str:
         return "بسته‌بندی"
     if _mass_matches(text) or product.get("package_quantity") not in (None, ""):
         return "بسته‌بندی"
+    if re.search(r"(?<![0-9])[0-9]+(?:[.,][0-9]+)?\\s*(?:لیتر|میلی\\s*لیتر|l|ml|متر|سانتی\\s*متر|میلی\\s*متر|mm|cm|m|عدد|عددی|قطعه|رول|تایی)", text, re.I):
+        return "بسته‌بندی"
     return "نامشخص"
 
 _QUANTITY_PATTERNS = [
@@ -99,6 +101,16 @@ def _quantity_evidence(product: dict, title: str) -> dict:
             dim, factor, base_unit = units[unit]
             matches.append({"dimension": dim, "quantity": round(qty * factor, 6), "base_unit": base_unit,
                             "raw_value": qty, "raw_unit": unit, "source": "structured_package_fields"})
+        elif _sale_format(product, title) == "فله":
+            sale_unit = str(product.get("sale_unit") or "").strip().casefold()
+            bulk_units = {"kg": ("mass", 1000, "g"), "کیلو": ("mass", 1000, "g"), "کیلوگرم": ("mass", 1000, "g"),
+                          "g": ("mass", 1, "g"), "گرم": ("mass", 1, "g"),
+                          "l": ("volume", 1000, "ml"), "لیتر": ("volume", 1000, "ml"),
+                          "ml": ("volume", 1, "ml"), "m": ("length", 1000, "mm"), "متر": ("length", 1000, "mm")}
+            if sale_unit in bulk_units:
+                dim, factor, base_unit = bulk_units[sale_unit]
+                matches.append({"dimension": dim, "quantity": float(factor), "base_unit": base_unit,
+                                "raw_value": 1, "raw_unit": sale_unit, "source": "structured_sale_unit"})
     pack_count = bool(_PACK_COUNT_RE.search(text))
     dimensions = {m["dimension"] for m in matches}
     if len(matches) != 1 or len(dimensions) != 1 or pack_count:
@@ -135,7 +147,7 @@ def _comparison_fields(product: dict, price: dict, title: str, sale_format: str,
     identity = _identity_key(title)
     reasons = []
     if amount is None or amount <= 0: reasons.append("price_missing_or_nonpositive")
-    if currency not in ("IRT", "IRR"): reasons.append("currency_unknown")
+    if currency not in profile.get("accepted_currencies", ["IRT", "IRR"]): reasons.append("currency_unknown")
     if price_kind != "asking": reasons.append("price_basis_not_asking")
     if sale_format == "نامشخص": reasons.append("sale_format_unknown")
     if quantity["confidence"] != "high": reasons.append(quantity["quantity_issue"] or "quantity_unverified")
