@@ -37,7 +37,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run offline unit suite before any optional live requests
+      - name: Run offline unit suite (includes multi-page and no-cap tests)
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m unittest discover -s tests -v
         env:
           PYTHONPATH: src
         run: |
@@ -47,7 +51,8 @@ jobs:
         if: inputs.confirm_live_probe == 'YES'
         run: python -m pip install "openpyxl>=3.1,<4"
 
-      - name: Run one manual paginated live product trial
+      - name: Run one paginated live product trial
+        if: inputs.confirm_live_probe == 'YES'
         if: inputs.confirm_live_probe == 'YES'
         env:
           PYTHONPATH: src

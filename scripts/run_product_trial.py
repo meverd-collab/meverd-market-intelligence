@@ -1,4 +1,4 @@
-"""One-query bounded read-only product trial for Torob, Digikala, and Basalam."""
+"""Manual one-query, read-only paginated product trial for Torob, Digikala, and Basalam."""
 from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
@@ -11,8 +11,8 @@ from meverd_market_intelligence import SQLiteObservationStore, build_opportunity
 from meverd_market_intelligence.collectors import NestApiClient, TorobClient
 
 MAX_QUERY_LENGTH = 120
-MAX_RESULTS_PER_SOURCE = 5
-MAX_TOROB_SELLER_OFFERS = 20
+MAX_PAGES_PER_SOURCE = 1000
+MAX_TOROB_SELLER_PRODUCTS = 1000
 
 
 def validate_query(query: str) -> str:
@@ -39,16 +39,26 @@ def _summary_markdown(query: str, statuses: dict, counts: dict, report: dict) ->
         f"- Observed at: {report['generated_at']}",
         f"- Total canonical observations: **{report['input_summary']['observation_count']}**",
         "", "## Source status", "",
-        "| Source | Status | Records persisted |", "|---|---|---:|",
+        "| Source | Status | Pages | Raw results | Unique observations | Stop reason |",
+        "|---|---|---:|---:|---:|---|",
     ]
     for source in ("torob", "digikala", "basalam"):
         item = statuses[source]
-        lines.append(f"| {source} | {item['status']} | {counts.get(source, 0)} |")
-        if item.get("error"):
-            lines.append(f"\n{source} error: {item['error']}")
+        meta = item.get("pagination", {})
+        lines.append(
+            f"| {source} | {item['status']} | {meta.get('pages_fetched', 0)} "
+            f"| {meta.get('raw_results', 0)} | {meta.get('unique_observations', counts.get(source, 0))} "
+            f"| {meta.get('termination_reason', 'not_available')} |"
+        )
         if item.get("seller_status"):
             lines.append(f"\nTorob seller probe: {item['seller_status']}")
+        if item.get("error"):
+            lines.append(f"\n{source} error: {item['error']}")
     lines.extend([
+        "", "## Collection policy", "",
+        "- Pagination continues until an empty/short page, a repeated page, or the emergency 1,000-page safety guard.",
+        "- No fixed five-result or fifty-seller truncation is applied.",
+        "- Incomplete source records are retained; missing fields remain empty and are flagged.",
         "", "## Evidence limitations", "",
         "- Listings and seller counts are not proof of completed sales or demand.",
         "- Asking prices are not verified transaction prices.",
@@ -64,11 +74,19 @@ def _summary_markdown(query: str, statuses: dict, counts: dict, report: dict) ->
     return "\n".join(lines) + "\n"
 
 
+def _meta(client, source: str | None = None) -> dict[str, Any]:
+    if source is not None:
+        by_source = getattr(client, "last_search_meta_by_source", {}) or {}
+        if source in by_source:
+            return dict(by_source[source])
+    return dict(getattr(client, "last_search_meta", {}) or {})
+
+
 def run_trial(
     query: str, *, output_dir: str | Path, database_path: str | Path | None = None,
     torob_client=None, nestapi_client=None, as_of: datetime | None = None,
 ) -> dict[str, Any]:
-    """Collect one bounded query and persist observations; clients are injectable for tests."""
+    """Collect all source pages available for one query and persist observations."""
     query = validate_query(query)
     timestamp = as_of or datetime.now(timezone.utc)
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
@@ -77,37 +95,52 @@ def run_trial(
     out.mkdir(parents=True, exist_ok=True)
     db_path = Path(database_path) if database_path else out / "observations.sqlite3"
     db_path.parent.mkdir(parents=True, exist_ok=True)
-
     torob = torob_client or TorobClient(timeout=20.0, max_response_bytes=1_000_000)
     nestapi = nestapi_client or NestApiClient(timeout=20.0, max_response_bytes=1_000_000)
     observations = []
     statuses: dict[str, dict[str, Any]] = {
-        source: {"status": "not_started", "request_attempted": False}
+        source: {"status": "not_started", "request_attempted": False, "pagination": {}}
         for source in ("torob", "digikala", "basalam")
     }
 
     try:
         statuses["torob"]["request_attempted"] = True
-        torob_rows = torob.search(query, limit=MAX_RESULTS_PER_SOURCE)
+        torob_rows = torob.search(query, max_pages=MAX_PAGES_PER_SOURCE)
         observations.extend(torob_rows)
         statuses["torob"]["status"] = "ok" if torob_rows else "no_results"
-        selected = next((item for item in torob_rows if item.source_record_id), None)
-        if selected is not None:
+        statuses["torob"]["pagination"] = _meta(torob)
+        products_by_id = {}
+        for item in torob_rows:
+            if item.source_record_id:
+                products_by_id.setdefault(item.source_record_id, item)
+        seller_attempts = seller_successes = seller_failures = seller_offer_count = 0
+        for product_id, selected in list(products_by_id.items())[:MAX_TOROB_SELLER_PRODUCTS]:
+            seller_attempts += 1
+            statuses["torob"]["seller_request_attempted"] = True
             try:
-                statuses["torob"]["seller_request_attempted"] = True
                 offers = torob.sellers(
-                    selected.source_record_id,
+                    product_id,
                     product_title=(selected.product or {}).get("title"),
                     product_url=selected.source_url,
-                    limit=MAX_TOROB_SELLER_OFFERS,
                 )
                 observations.extend(offers)
-                statuses["torob"]["seller_status"] = f"ok:{len(offers)}_offers"
+                seller_successes += 1
+                seller_offer_count += len(offers)
             except Exception as exc:
-                statuses["torob"]["seller_status"] = "failed"
-                statuses["torob"]["error"] = f"seller_probe:{type(exc).__name__}:{exc}"
-        else:
+                seller_failures += 1
+                statuses["torob"].setdefault("seller_errors", []).append(
+                    f"{product_id}:{type(exc).__name__}:{exc}"
+                )
+        statuses["torob"]["seller_products_available"] = len(products_by_id)
+        statuses["torob"]["seller_products_attempted"] = seller_attempts
+        statuses["torob"]["seller_products_guard"] = MAX_TOROB_SELLER_PRODUCTS
+        statuses["torob"]["seller_offer_count"] = seller_offer_count
+        if not products_by_id:
             statuses["torob"]["seller_status"] = "skipped:no_product_key"
+        elif seller_failures:
+            statuses["torob"]["seller_status"] = f"partial:{seller_successes}_products_ok:{seller_failures}_failed"
+        else:
+            statuses["torob"]["seller_status"] = f"ok:{seller_successes}_products:{seller_offer_count}_offers"
     except Exception as exc:
         statuses["torob"]["status"] = "failed"
         statuses["torob"]["error"] = f"{type(exc).__name__}:{exc}"
@@ -115,10 +148,10 @@ def run_trial(
     for source in ("digikala", "basalam"):
         try:
             statuses[source]["request_attempted"] = True
-            rows = nestapi.search(source, query, limit=MAX_RESULTS_PER_SOURCE)
-            rows = rows[:MAX_RESULTS_PER_SOURCE]
+            rows = nestapi.search(source, query, max_pages=MAX_PAGES_PER_SOURCE)
             observations.extend(rows)
             statuses[source]["status"] = "ok" if rows else "no_results"
+            statuses[source]["pagination"] = _meta(nestapi, source)
         except Exception as exc:
             statuses[source]["status"] = "failed"
             statuses[source]["error"] = f"{type(exc).__name__}:{exc}"
@@ -130,22 +163,21 @@ def run_trial(
             item for item in store.load_observations()
             if item.observation_id in current_ids
         ]
-
     report = build_opportunity_review_report(
         persisted_observations, as_of=timestamp, max_age_days=30, max_identity_pairs=500,
     )
     source_counts = report["input_summary"]["source_counts"]
     payload = {
-        "trial_schema_version": "product-live-trial-v1",
+        "trial_schema_version": "product-live-trial-v2",
         "query": query,
         "generated_at": timestamp.isoformat(),
         "collection_policy": {
             "read_only": True,
-            "max_results_per_source": MAX_RESULTS_PER_SOURCE,
-            "torob_search_requests": int(statuses["torob"]["request_attempted"]),
-            "torob_seller_requests": int(statuses["torob"].get("seller_request_attempted", False)),
-            "digikala_search_requests": int(statuses["digikala"]["request_attempted"]),
-            "basalam_search_requests": int(statuses["basalam"]["request_attempted"]),
+            "fixed_result_cap_per_source": None,
+            "pagination": "continue_until_source_end_or_repeated_page",
+            "max_pages_per_source_emergency_guard": MAX_PAGES_PER_SOURCE,
+            "torob_seller_offer_cap": None,
+            "torob_seller_product_probe_emergency_guard": MAX_TOROB_SELLER_PRODUCTS,
             "request_timeout_seconds": 20,
             "max_response_bytes_per_request": 1_000_000,
             "scheduled_execution": False,
@@ -166,13 +198,23 @@ def run_trial(
         "report": str(out / "report.json"), "summary": str(out / "summary.md"),
     }
     failed = sum(1 for item in statuses.values() if item["status"] == "failed")
+    seller_failures = int(statuses["torob"].get("seller_status", "").startswith("partial:"))
+    seller_guarded = statuses["torob"].get("seller_products_available", 0) > MAX_TOROB_SELLER_PRODUCTS
+    guarded = sum(1 for item in statuses.values()
+                  if item.get("pagination", {}).get("termination_reason") == "max_pages_safety_guard")
+    guarded += int(seller_guarded)
+    if seller_guarded:
+        statuses["torob"]["seller_status"] = "partial_seller_product_guard_reached"
     successful = sum(1 for item in statuses.values() if item["status"] in {"ok", "no_results"})
-    payload["exit_status"] = "all_sources_failed" if successful == 0 else ("partial" if failed else "completed")
+    payload["exit_status"] = "all_sources_failed" if successful == 0 else ("partial" if failed or guarded or seller_failures else "completed")
+    for item in statuses.values():
+        if item.get("pagination", {}).get("termination_reason") == "max_pages_safety_guard":
+            item["status"] = "partial_max_pages_guard_reached"
     return payload
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run one bounded read-only product trial.")
+    parser = argparse.ArgumentParser(description="Run one paginated, read-only product trial.")
     parser.add_argument("--query", required=True, help="One product name or search phrase.")
     parser.add_argument("--output-dir", default="trial-output")
     parser.add_argument("--database", default=None, help="Optional persistent SQLite path.")
