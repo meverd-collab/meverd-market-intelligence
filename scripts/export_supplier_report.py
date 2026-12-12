@@ -244,6 +244,22 @@ def collect_supplier_rows(observations, query=""):
         offers.append(row)
         key = (row["product"].casefold(), row["source"].casefold(), row["seller_id"].casefold(), row["seller_format"])
         if key not in latest or row["observed"] > latest[key]["observed"]: latest[key] = row
+    group_counts = {}
+    for row in offers:
+        group = row.get("comparison_group")
+        if group:
+            group_counts[group] = group_counts.get(group, 0) + 1
+    for row in offers:
+        peers = group_counts.get(row.get("comparison_group"), 0) if row.get("comparison_group") else 0
+        row["comparison_peer_count"] = peers
+        row["comparison_eligible"] = bool(row.get("comparison_eligible") and peers >= 2)
+        if row.get("normalized_price") is not None and peers < 2:
+            row["comparison_block_reasons"] = ";".join(filter(None, [row.get("comparison_block_reasons"), "no_same_group_peer"]))
+    latest = OrderedDict()
+    for row in offers:
+        key = (row["product"].casefold(), row["source"].casefold(), row["seller_id"].casefold(), row["seller_format"])
+        if key not in latest or row["observed"] > latest[key]["observed"]:
+            latest[key] = row
     return offers, list(latest.values())
 
 def build_workbook(input_path, output_path):
@@ -331,11 +347,11 @@ def build_workbook(input_path, output_path):
     rank.add_data_validation(status); status.add(f"O2:O{end}")
     rank["M1"].comment=Comment("بدون تکمیل هر پنج معیار و تأیید وضعیت، رتبه محاسبه نمی‌شود.","MEVERD")
 
-    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38,"Z":16,"AA":22,"AB":16,"AC":16,"AD":22})
-    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده","نوع عرضه","قیمت معادل هر کیلو","ارز قیمت هر کیلو","امتیاز ارتباط","وضعیت ارتباط"])
+    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38,"Z":16,"AA":22,"AB":16,"AC":16,"AD":22,"AE":18,"AF":14,"AG":14,"AH":24,"AI":16,"AJ":16,"AK":20,"AL":14,"AM":42,"AN":18,"AO":20,"AP":34})
+    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده","نوع عرضه","قیمت معادل هر کیلو","ارز قیمت هر کیلو","امتیاز ارتباط","وضعیت ارتباط","مقدار فروش نرمال‌شده","بعد مقدار","واحد پایه","منبع استخراج مقدار","اطمینان مقدار","ابهام تعداد بسته","قیمت به ازای واحد پایه","ارز نرمال‌شده","گروه مقایسه","تعداد همتای قابل مقایسه","مجاز برای مقایسه قیمت؟","علت منع مقایسه"])
     for x in offer_rows:
-        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"],x["seller_format"],x["price_per_kg"],x["price_per_kg_currency"],x["relevance_score"],x["relevance_status"]])
-    style(offers); offers.auto_filter.ref=f"A1:AD{max(1,len(offer_rows)+1)}"
+        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"],x["seller_format"],x["price_per_kg"],x["price_per_kg_currency"],x["relevance_score"],x["relevance_status"],x["quantity_value"],x["quantity_dimension"],x["quantity_base_unit"],x["quantity_evidence_source"],x["quantity_confidence"],x["pack_count_ambiguous"],x["normalized_price"],x["normalized_price_currency"],x["comparison_group"],x["comparison_peer_count"],x["comparison_eligible"],x["comparison_block_reasons"]])
+    style(offers); offers.auto_filter.ref=f"A1:AP{max(1,len(offer_rows)+1)}"
 
     setup(history,{"A":23,"B":22,"C":20,"D":13,"E":15,"F":12,"G":17,"H":21,"I":28,"J":34,"K":38})
     header(history,["محصول","فروشنده","شناسه فروشنده","منبع","قیمت خام","ارز","موجودی","زمان مشاهده","شناسه مشاهده","لینک منبع","هشدار"])
