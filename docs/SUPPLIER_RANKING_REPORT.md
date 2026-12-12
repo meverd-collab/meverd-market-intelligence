@@ -23,9 +23,14 @@ Input may be the trial `report.json` object (with an `observations` array) or `o
 Offer and ranking sheets also label supply format as bulk, packaged, or unknown. A per-kilogram asking price is shown only when currency and mass basis are explicit; otherwise it stays blank. Exactly one explicit mass value is required. Multiple mass values, multipack/count wording, or unverified currency prevent normalization. A single explicit mass in a title such as «400 گرم» is enough to classify a packaged offer; bulk offers with an explicit mass such as «فله 2000 گرمی» are normalized against that mass. Bulk and packaged rankings are kept separate.
 
 ## Ranking safeguards
+
+The workbook now adds an automatic **evidence-completeness score (0–100)** and an evidence-review priority rank. This score measures whether the record has a source URL, seller identity, product title, observation timestamp, interpretable price/currency, known availability, seller feedback, shipping/terms, and observation ID. It is not a commercial seller rating and must not be interpreted as proof of trustworthiness or supply quality.
+
+Every offer is also labeled with a query/title relevance score and one of three statuses: relevant, needs review, or probably unrelated. These labels do not delete or suppress source records; all returned observations remain available in the offers/history sheets.
+
 Proposed editable weights: comparable price 35%, availability/capacity 20%, seller credibility 20%, shipping/terms 15%, evidence transparency 10%. These weights are not yet a binding company policy.
 
-Scores are manually entered from 0 to 5 with evidence. The final score and rank remain blank unless all five scores are entered and verification status is **تأییدشده**. Ranking is scoped to product + marketplace source + supply format. Seller names across sources are not automatically merged. Filter rank 1–10 to view the top ten; fewer are shown when evidence is insufficient.
+Scores are manually entered from 0 to 5 with evidence. The commercial final score and rank remain blank unless all five scores are entered and verification status is **تأییدشده**. The separate evidence-completeness score and review priority are calculated automatically, even while commercial verification is pending. Ranking is scoped to product + marketplace source + supply format. Seller names across sources are not automatically merged. Filter rank 1–10 to view the top ten; fewer are shown when evidence is insufficient.
 
 Seller city, source record type, source-reported offer count, and seller price-reliability flag are retained when present. Unknown price currency, unit, package size, stock or shipping data are not inferred; source-declared unknown/needs-confirmation statuses are preserved. Asking prices are not verified transaction prices. A listing does not prove a completed sale, product quality or stable supply capacity.
 
