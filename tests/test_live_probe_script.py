@@ -38,7 +38,7 @@ class LiveProbeScriptTests(unittest.TestCase):
         self.assertEqual(report["request_budget"], {
             "torob_seller_details": 1, "basalam_search_page_1": 1
         })
-        self.assertEqual(report["requests_sent"], {
+        self.assertEqual(report["request_attempts"], {
             "torob_seller_details": 1, "basalam_search_page_1": 1
         })
         self.assertEqual(report["sources"]["torob"]["seller_offers_returned"], 1)
