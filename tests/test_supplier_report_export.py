@@ -92,6 +92,25 @@ class SupplierReportTests(unittest.TestCase):
         offers,_=MODULE.collect_supplier_rows([item])
         self.assertIsNone(offers[0]["price_per_kg"])
 
+    def test_query_relevance_labels_but_does_not_drop_off_topic_offers(self):
+        rows=[self.observation(sid="match"),self.observation(sid="other")]
+        rows[0]["product"]["title"]="لواشک آلو"
+        rows[1]["product"]["title"]="قیصی خشک"
+        offers,ranks=MODULE.collect_supplier_rows(rows,query="لواشک")
+        self.assertEqual(len(offers),2)
+        self.assertEqual(len(ranks),2)
+        self.assertEqual(offers[0]["relevance_status"],"مرتبط")
+        self.assertEqual(offers[1]["relevance_status"],"احتمالاً نامرتبط")
+
+    def test_evidence_score_is_separate_from_commercial_rank(self):
+        row=self.observation()
+        row["product"]["title"]="محصول"
+        row["price"].update({"amount":100,"currency":"IRT"})
+        offers,ranks=MODULE.collect_supplier_rows([row],query="محصول")
+        self.assertGreater(offers[0]["evidence_quality_score"],0)
+        self.assertEqual(offers[0]["evidence_coverage"],"شواهد متوسط")
+        self.assertEqual(offers[0]["relevance_status"],"مرتبط")
+
     def test_missing_observations_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"bad.json"; p.write_text('{"query":"x"}',encoding="utf-8")
