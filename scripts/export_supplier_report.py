@@ -244,7 +244,7 @@ def build_workbook(input_path, output_path):
         rank.cell(i,19, f'=1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$Q$2:$Q{end},Q{i},$R$2:$R{end},">"&R{i})')
         rank.cell(i,13, f'''=IF(OR(A{i}="",C{i}="",O{i}<>"تأییدشده",COUNT(H{i}:L{i})<>5),"",ROUND((H{i}*'وزن‌ها'!$B$2+I{i}*'وزن‌ها'!$B$3+J{i}*'وزن‌ها'!$B$4+K{i}*'وزن‌ها'!$B$5+L{i}*'وزن‌ها'!$B$6)/5*100,1))''')
         rank.cell(i,14, f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$Q$2:$Q{end},Q{i},$M$2:$M{end},">"&M{i}))')
-    style(rank); rank.auto_filter.ref=f"A1:Q{max(1,len(rank_rows)+1)}"
+    style(rank); rank.auto_filter.ref=f"A1:U{max(1,len(rank_rows)+1)}"
     rank.conditional_formatting.add(f"M2:M{end}",ColorScaleRule(start_type="num",start_value=0,start_color="F8696B",mid_type="num",mid_value=60,mid_color="FFEB84",end_type="num",end_value=100,end_color="63BE7B"))
     dv=DataValidation(type="decimal",operator="between",formula1="0",formula2="5",allow_blank=True)
     rank.add_data_validation(dv); dv.add(f"H2:L{end}")
