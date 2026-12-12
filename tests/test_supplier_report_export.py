@@ -165,6 +165,17 @@ class SupplierReportTests(unittest.TestCase):
         self.assertTrue(all(not x["comparison_eligible"] for x in offers))
         self.assertTrue(all(x["comparison_peer_count"] == 1 for x in offers))
 
+    def test_model_numbers_remain_part_of_product_identity(self):
+        a=self.observation(sid="model-1200")
+        b=self.observation(sid="model-1400")
+        a["product"]["title"]="چسب صنعتی مدل 1200 طول 10 متر"
+        b["product"]["title"]="چسب صنعتی مدل 1400 طول 10 متر"
+        for item in (a,b):
+            item["price"].update({"amount":100000,"currency":"IRT","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([a,b])
+        self.assertNotEqual(offers[0]["comparison_group"],offers[1]["comparison_group"])
+        self.assertTrue(all(not x["comparison_eligible"] for x in offers))
+
     def test_bulk_and_packaged_offers_are_never_in_same_comparison_group(self):
         bulk=self.observation(sid="bulk")
         pack=self.observation(sid="pack")
