@@ -88,7 +88,43 @@ def _price_per_kg(product: dict, price: dict, title: str, sale_format: str):
         return None, None
     return round(amount / mass_kg, 2), currency
 
-def collect_supplier_rows(observations):
+def _relevance(query: str, title: str) -> tuple[float, str]:
+    """Conservative title/query overlap; labels only, never drops source rows."""
+    def tokens(value):
+        value = (value or "").translate(_DIGITS).replace("ي", "ی").replace("ك", "ک").casefold()
+        found = set(re.findall(r"[0-9a-zآ-ی]+", value))
+        aliases = {"نواری": "پهن", "نوارچسب": "پهن"}
+        return {aliases.get(token, token) for token in found if len(token) > 1}
+    wanted, actual = tokens(query), tokens(title)
+    if not wanted:
+        return 0.0, "عبارت جست‌وجو نامشخص"
+    score = round(len(wanted & actual) / len(wanted), 4)
+    status = "مرتبط" if score >= 0.75 else "نیازمند بررسی" if score >= 0.5 else "احتمالاً نامرتبط"
+    return score, status
+
+
+def _evidence_quality(row: dict) -> int:
+    """Evidence completeness score, not a commercial seller-quality score."""
+    score = 0
+    score += 20 if row.get("url") else 0
+    score += 15 if row.get("seller_id") else 0
+    score += 15 if row.get("product") else 0
+    score += 10 if row.get("observed") else 0
+    score += 15 if row.get("amount") is not None and row.get("currency") in ("IRT", "IRR") else 0
+    score += 10 if row.get("availability") in ("available", "unavailable") else 0
+    score += 5 if row.get("rating") or row.get("reviews") else 0
+    score += 5 if row.get("shipping") or row.get("minimum") or row.get("delivery") or row.get("terms") else 0
+    score += 5 if row.get("observation_id") else 0
+    if row.get("seller_price_unreliable") is True:
+        score -= 10
+    return max(0, min(100, score))
+
+
+def _coverage_label(score: int) -> str:
+    return "شواهد نسبتاً کامل" if score >= 80 else "شواهد متوسط" if score >= 50 else "شواهد ناکافی"
+
+
+def collect_supplier_rows(observations, query=""):
     offers, latest = [], OrderedDict()
     for item in observations:
         seller = item.get("seller")
@@ -123,6 +159,9 @@ def collect_supplier_rows(observations):
             "issues": "; ".join(str(x) for x in (item.get("quality") or {}).get("issues", []))
                 if isinstance(item.get("quality"), dict) else "",
         }
+        row["relevance_score"], row["relevance_status"] = _relevance(query, row["product"])
+        row["evidence_quality_score"] = _evidence_quality(row)
+        row["evidence_coverage"] = _coverage_label(row["evidence_quality_score"])
         offers.append(row)
         key = (row["product"].casefold(), row["source"].casefold(), row["seller_id"].casefold(), row["seller_format"])
         if key not in latest or row["observed"] > latest[key]["observed"]: latest[key] = row
@@ -138,7 +177,7 @@ def build_workbook(input_path, output_path):
     except ImportError as exc:
         raise RuntimeError('Install optional dependency: pip install -e ".[reports]"') from exc
     query, observations = load_observations(input_path)
-    offer_rows, rank_rows = collect_supplier_rows(observations)
+    offer_rows, rank_rows = collect_supplier_rows(observations, query)
     wb = Workbook()
     guide=wb.active; guide.title="راهنما"
     rank=wb.create_sheet("رتبه‌بندی فروشندگان")
@@ -174,7 +213,7 @@ def build_workbook(input_path, output_path):
         ["قفل رتبه‌بندی","امتیاز و رتبه فقط پس از تکمیل هر پنج معیار و انتخاب وضعیت «تأییدشده» محاسبه می‌شود."],
         ["وزن‌ها","پیشنهاد قابل ویرایش: قیمت ۳۵٪، موجودی ۲۰٪، اعتبار ۲۰٪، حمل/شرایط ۱۵٪، شفافیت ۱۰٪؛ هنوز سیاست نهایی شرکت نیست."],
         ["هویت فروشنده","فروشنده‌ها فقط در محدوده همان منبع یکتا می‌شوند؛ نام مشابه بین منابع خودکار ادغام نمی‌شود."],
-        ["رتبه برتر","برای نمایش ۱۰ فروشنده برتر، رتبه‌های ۱ تا ۱۰ را فیلتر کنید؛ اگر شواهد کافی نیست، تعداد کمتر می‌ماند."],
+        ["اولویت بررسی","امتیاز کیفیت شواهد فقط کامل‌بودن اطلاعات را می‌سنجد؛ رتبه بهترین فروشنده یا تضمین اعتبار تجاری نیست."],
         ["محدودیت","آگهی، موجودی اعلامی یا امتیاز فروشگاه اثبات معامله، کیفیت فیزیکی یا ظرفیت پایدار نیست."],
         ["تاریخچه","این برگه فقط مشاهدات موجود در ورودی را نشان می‌دهد؛ روند زمانی نیازمند ورودی چند نوبت جمع‌آوری است."],
     ]: guide.append(row)
@@ -193,14 +232,16 @@ def build_workbook(input_path, output_path):
     weights["B7"].number_format="0%"
     for c in weights[7]: c.fill=PatternFill("solid",fgColor=pale)
 
-    setup(rank,{"A":24,"B":13,"C":22,"D":21,"E":18,"F":28,"G":35,"H":16,"I":17,"J":16,"K":19,"L":17,"M":17,"N":22,"O":24,"P":40,"Q":16})
+    setup(rank,{"A":24,"B":13,"C":22,"D":21,"E":18,"F":28,"G":35,"H":16,"I":17,"J":16,"K":19,"L":17,"M":17,"N":22,"O":24,"P":40,"Q":16,"R":18,"S":20,"T":20,"U":20})
     header(rank,["نام محصول","منبع","نام فروشنده","شناسه فروشنده در منبع","شهر فروشنده","شناسه مشاهده","لینک منبع",
       "امتیاز قیمت ۰-۵","امتیاز موجودی ۰-۵","امتیاز اعتبار ۰-۵","امتیاز حمل/شرایط ۰-۵","امتیاز شفافیت ۰-۵",
-      "امتیاز نهایی /۱۰۰","رتبه در محصول و منبع","وضعیت راستی‌آزمایی","شکاف شواهد","نوع عرضه"])
+      "امتیاز نهایی /۱۰۰","رتبه در محصول و منبع","وضعیت راستی‌آزمایی","شکاف شواهد","نوع عرضه","امتیاز کیفیت شواهد /۱۰۰","اولویت بررسی شواهد","پوشش شواهد","ارتباط با جست‌وجو"])
     end=max(2,len(rank_rows)+1)
     for i,x in enumerate(rank_rows,start=2):
         rank.append([x["product"],x["source"],x["seller"],x["seller_id"],x["seller_city"],x["observation_id"],x["url"],
-          None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"],x["seller_format"]])
+          None,None,None,None,None,None,None,"نیازمند راستی‌آزمایی",x["issues"],x["seller_format"],
+          x["evidence_quality_score"],None,x["evidence_coverage"],x["relevance_status"]])
+        rank.cell(i,19, f'=1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$Q$2:$Q{end},Q{i},$R$2:$R{end},">"&R{i})')
         rank.cell(i,13, f'''=IF(OR(A{i}="",C{i}="",O{i}<>"تأییدشده",COUNT(H{i}:L{i})<>5),"",ROUND((H{i}*'وزن‌ها'!$B$2+I{i}*'وزن‌ها'!$B$3+J{i}*'وزن‌ها'!$B$4+K{i}*'وزن‌ها'!$B$5+L{i}*'وزن‌ها'!$B$6)/5*100,1))''')
         rank.cell(i,14, f'=IF(M{i}="","",1+COUNTIFS($A$2:$A{end},A{i},$B$2:$B{end},B{i},$Q$2:$Q{end},Q{i},$M$2:$M{end},">"&M{i}))')
     style(rank); rank.auto_filter.ref=f"A1:Q{max(1,len(rank_rows)+1)}"
@@ -211,11 +252,11 @@ def build_workbook(input_path, output_path):
     rank.add_data_validation(status); status.add(f"O2:O{end}")
     rank["M1"].comment=Comment("بدون تکمیل هر پنج معیار و تأیید وضعیت، رتبه محاسبه نمی‌شود.","MEVERD")
 
-    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38,"Z":16,"AA":22,"AB":16})
-    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده","نوع عرضه","قیمت معادل هر کیلو","ارز قیمت هر کیلو"])
+    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38,"Z":16,"AA":22,"AB":16,"AC":16,"AD":22})
+    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده","نوع عرضه","قیمت معادل هر کیلو","ارز قیمت هر کیلو","امتیاز ارتباط","وضعیت ارتباط"])
     for x in offer_rows:
-        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"],x["seller_format"],x["price_per_kg"],x["price_per_kg_currency"]])
-    style(offers); offers.auto_filter.ref=f"A1:AB{max(1,len(offer_rows)+1)}"
+        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"],x["seller_format"],x["price_per_kg"],x["price_per_kg_currency"],x["relevance_score"],x["relevance_status"]])
+    style(offers); offers.auto_filter.ref=f"A1:AD{max(1,len(offer_rows)+1)}"
 
     setup(history,{"A":23,"B":22,"C":20,"D":13,"E":15,"F":12,"G":17,"H":21,"I":28,"J":34,"K":38})
     header(history,["محصول","فروشنده","شناسه فروشنده","منبع","قیمت خام","ارز","موجودی","زمان مشاهده","شناسه مشاهده","لینک منبع","هشدار"])
@@ -225,7 +266,7 @@ def build_workbook(input_path, output_path):
     for ws in wb.worksheets:
         ws.sheet_properties.pageSetUpPr.fitToPage=True; ws.page_setup.fitToWidth=1; ws.page_setup.fitToHeight=0; ws.page_setup.orientation="landscape"
     out=Path(output_path); out.parent.mkdir(parents=True,exist_ok=True); wb.save(out)
-    return {"observations":len(observations),"seller_offers":len(offer_rows),"rankable_seller_rows":len(rank_rows)}
+    return {"observations":len(observations),"seller_offers":len(offer_rows),"rankable_seller_rows":len(rank_rows),"evidence_scored_rows":len(rank_rows),"relevance_labeled_rows":len(offer_rows)}
 
 def main(argv=None):
     p=argparse.ArgumentParser(description="Export MEVERD supplier report to Persian Excel.")
