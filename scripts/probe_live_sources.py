@@ -18,8 +18,10 @@ def run_probes(query: str, torob_product_id: str) -> dict:
         "sources": {},
     }
 
+    request_attempts = {"torob_seller_details": 0, "basalam_search_page_1": 0}
     torob = TorobClient(timeout=20)
     try:
+        request_attempts["torob_seller_details"] += 1
         rows = torob.sellers(torob_product_id)
         report["sources"]["torob"] = {
             "status": "ok",
@@ -36,6 +38,7 @@ def run_probes(query: str, torob_product_id: str) -> dict:
 
     nestapi = NestApiClient(timeout=20)
     try:
+        request_attempts["basalam_search_page_1"] += 1
         rows = nestapi.search("basalam", query, max_pages=1)
         report["sources"]["basalam"] = {
             "status": "ok",
@@ -53,10 +56,7 @@ def run_probes(query: str, torob_product_id: str) -> dict:
         }
 
     report["finished_at"] = datetime.now(timezone.utc).isoformat()
-    report["requests_sent"] = {
-        "torob_seller_details": 1,
-        "basalam_search_page_1": 1,
-    }
+    report["request_attempts"] = request_attempts
     return report
 
 
