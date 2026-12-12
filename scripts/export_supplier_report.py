@@ -45,48 +45,121 @@ def _sale_format(product: dict, title: str) -> str:
         return "بسته‌بندی"
     return "نامشخص"
 
-def _price_per_kg(product: dict, price: dict, title: str, sale_format: str):
-    """Return a per-kg asking price only for one unambiguous mass and verified currency."""
-    if price.get("amount") is None or price.get("price_kind") != "asking":
-        return None, None
-    currency = price.get("currency")
-    if currency not in ("IRT", "IRR"):
-        return None, None
+_QUANTITY_PATTERNS = [
+    ("mass", re.compile(r"(?<![0-9])([0-9]+(?:[.,][0-9]+)?)\s*(کیلوگرم|کیلو|گرم|kg|g)(?![a-z])", re.I)),
+    ("volume", re.compile(r"(?<![0-9])([0-9]+(?:[.,][0-9]+)?)\s*(لیتر|میلی\s*لیتر|میلیلیتر|l|ml)(?![a-z])", re.I)),
+    ("length", re.compile(r"(?<![0-9])([0-9]+(?:[.,][0-9]+)?)\s*(متر|سانتی\s*متر|سانتیمتر|میلی\s*متر|mm|cm|m)(?![a-z])", re.I)),
+    ("count", re.compile(r"(?<![0-9])([0-9]+)\s*(عدد|عددی|قطعه|برگ|رول|حلقه|تایی)", re.I)),
+]
+_PACK_COUNT_RE = re.compile(r"(?:بسته|پک|کارتن|جعبه)\s*[0-9]+\s*(?:عدد|عددی|تایی|بسته)?|[0-9]+\s*(?:عدد|عددی|تایی)\s*(?:بسته|پک|کارتن)?", re.I)
+_PACKAGING_WORDS = {"بسته", "بسته‌بندی", "پاکت", "قوطی", "پک", "کارتن", "جعبه", "فله", "عمده", "هر", "کیلو", "کیلویی", "گرمی", "گرم", "کیلوگرم"}
+
+def _number(value):
     try:
-        amount = float(price["amount"])
+        return float(str(value).translate(_DIGITS).replace(",", "."))
     except (TypeError, ValueError):
-        return None, None
-    if amount < 0:
-        return None, None
+        return None
 
-    text = (title or "").translate(_DIGITS).casefold()
-    masses = _mass_matches(text)
-    # Multiple mass values or a multipack/count title are ambiguous: never normalize.
-    if len(masses) > 1 or _MULTIPACK_RE.search(text):
+def _quantity_evidence(product: dict, title: str) -> dict:
+    """Extract sale quantity conservatively; never infer a unit from price alone."""
+    text = (title or "").translate(_DIGITS).replace("ي", "ی").replace("ك", "ک").casefold()
+    matches = []
+    for dimension, pattern in _QUANTITY_PATTERNS:
+        for m in pattern.finditer(text):
+            n = _number(m.group(1))
+            if n is None or n <= 0:
+                continue
+            unit = m.group(2).casefold().replace(" ", "")
+            if dimension == "mass":
+                base = n * (1000 if unit in ("کیلوگرم", "کیلو", "kg") else 1)
+                base_unit = "g"
+            elif dimension == "volume":
+                base = n * (1000 if unit in ("لیتر", "l") else 1)
+                base_unit = "ml"
+            elif dimension == "length":
+                base = n * (100 if unit in ("متر", "m") else 10 if unit in ("سانتیمتر", "سانتی‌متر", "cm") else 1)
+                base_unit = "mm"
+            else:
+                base, base_unit = n, "count"
+            matches.append({"dimension": dimension, "quantity": round(base, 6), "base_unit": base_unit,
+                            "raw_value": n, "raw_unit": m.group(2), "source": "title_explicit"})
+    if not matches:
+        qty = _number(product.get("package_quantity"))
+        unit = str(product.get("package_unit") or product.get("sale_unit") or "").strip().casefold()
+        units = {
+            "kg": ("mass", 1000, "g"), "کیلو": ("mass", 1000, "g"), "کیلوگرم": ("mass", 1000, "g"),
+            "g": ("mass", 1, "g"), "گرم": ("mass", 1, "g"),
+            "l": ("volume", 1000, "ml"), "لیتر": ("volume", 1000, "ml"),
+            "ml": ("volume", 1, "ml"), "میلی‌لیتر": ("volume", 1, "ml"), "میلیلیتر": ("volume", 1, "ml"),
+            "m": ("length", 1000, "mm"), "متر": ("length", 1000, "mm"),
+            "cm": ("length", 10, "mm"), "سانتی‌متر": ("length", 10, "mm"),
+            "mm": ("length", 1, "mm"), "عدد": ("count", 1, "count"), "عدد": ("count", 1, "count"),
+        }
+        if qty and qty > 0 and unit in units:
+            dim, factor, base_unit = units[unit]
+            matches.append({"dimension": dim, "quantity": round(qty * factor, 6), "base_unit": base_unit,
+                            "raw_value": qty, "raw_unit": unit, "source": "structured_package_fields"})
+    pack_count = bool(_PACK_COUNT_RE.search(text))
+    dimensions = {m["dimension"] for m in matches}
+    if len(matches) != 1 or len(dimensions) != 1 or pack_count:
+        reason = "multiple_or_mixed_quantities" if matches else "quantity_not_found"
+        if pack_count:
+            reason = "multipack_count_ambiguous"
+        return {"quantity": None, "dimension": None, "base_unit": None, "evidence_source": "ambiguous" if matches else "missing",
+                "confidence": "low", "pack_count_ambiguous": pack_count, "quantity_issue": reason}
+    m = matches[0]
+    return {"quantity": m["quantity"], "dimension": m["dimension"], "base_unit": m["base_unit"],
+            "evidence_source": m["source"], "confidence": "high", "pack_count_ambiguous": False,
+            "quantity_issue": ""}
+
+def _identity_key(title: str) -> str:
+    """Strict title fingerprint: keeps variant/grade/flavour/brand distinctions."""
+    text = (title or "").translate(_DIGITS).replace("ي", "ی").replace("ك", "ک").casefold()
+    text = re.sub(r"[^\wآ-ی]+", " ", text)
+    kept = []
+    for token in text.split():
+        if token in _PACKAGING_WORDS or re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?", token):
+            continue
+        if any(pattern.search(token) for _, pattern in _QUANTITY_PATTERNS):
+            continue
+        kept.append(token)
+    return " ".join(kept)
+
+def _comparison_fields(product: dict, price: dict, title: str, sale_format: str) -> dict:
+    quantity = _quantity_evidence(product, title)
+    amount = _number(price.get("amount"))
+    currency = price.get("currency")
+    price_kind = price.get("price_kind")
+    identity = _identity_key(title)
+    reasons = []
+    if amount is None or amount <= 0: reasons.append("price_missing_or_nonpositive")
+    if currency not in ("IRT", "IRR"): reasons.append("currency_unknown")
+    if price_kind != "asking": reasons.append("price_basis_not_asking")
+    if sale_format == "نامشخص": reasons.append("sale_format_unknown")
+    if quantity["confidence"] != "high": reasons.append(quantity["quantity_issue"] or "quantity_unverified")
+    if not identity: reasons.append("product_identity_insufficient")
+    normalized = None
+    if not reasons:
+        normalized = round(amount / quantity["quantity"], 4)
+    return {
+        "quantity_value": quantity["quantity"], "quantity_dimension": quantity["dimension"],
+        "quantity_base_unit": quantity["base_unit"], "quantity_evidence_source": quantity["evidence_source"],
+        "quantity_confidence": quantity["confidence"], "quantity_issue": quantity["quantity_issue"],
+        "pack_count_ambiguous": quantity["pack_count_ambiguous"],
+        "normalized_price": normalized, "normalized_price_currency": currency if normalized is not None else None,
+        "normalized_price_unit": f"per_{quantity['base_unit']}" if normalized is not None else None,
+        "comparison_identity": identity,
+        "comparison_group": "|".join((identity, quantity["dimension"] or "", quantity["base_unit"] or "",
+                                      sale_format, str(currency or ""), str(price_kind or ""))) if not reasons else "",
+        "comparison_eligible": not reasons, "comparison_block_reasons": ";".join(reasons),
+    }
+
+def _price_per_kg(product: dict, price: dict, title: str, sale_format: str):
+    """Compatibility field; only returns a normalized mass price when all safeguards pass."""
+    fields = _comparison_fields(product, price, title, sale_format)
+    if fields["quantity_dimension"] != "mass" or not fields["comparison_eligible"]:
         return None, None
-
-    mass_kg = masses[0] if len(masses) == 1 else None
-    if mass_kg is None and sale_format == "فله":
-        unit = str(product.get("sale_unit") or "").strip().casefold()
-        if unit in ("kg", "کیلو", "کیلوگرم", "کیلوگرمی"):
-            mass_kg = 1.0
-        elif any(t in text for t in ("هر کیلو", "کیلویی")):
-            mass_kg = 1.0
-
-    if mass_kg is None and sale_format == "بسته‌بندی":
-        try:
-            qty = float(str(product.get("package_quantity")).translate(_DIGITS).replace(",", "."))
-            unit = str(product.get("package_unit") or product.get("sale_unit") or "").strip().casefold()
-            if qty > 0 and unit in ("kg", "کیلو", "کیلوگرم"):
-                mass_kg = qty
-            elif qty > 0 and unit in ("g", "گرم", "گرمی"):
-                mass_kg = qty / 1000.0
-        except (TypeError, ValueError):
-            pass
-
-    if not mass_kg or mass_kg <= 0:
-        return None, None
-    return round(amount / mass_kg, 2), currency
+    return round(fields["normalized_price"] * 1000, 2), fields["normalized_price_currency"]
 
 def _relevance(query: str, title: str) -> tuple[float, str]:
     """Conservative title/query overlap; labels only, never drops source rows."""
@@ -162,6 +235,9 @@ def collect_supplier_rows(observations, query=""):
             "issues": "; ".join(str(x) for x in (item.get("quality") or {}).get("issues", []))
                 if isinstance(item.get("quality"), dict) else "",
         }
+        row.update(_comparison_fields(product, price, row["product"], row["seller_format"]))
+        row["price_per_kg"] = round(row["normalized_price"] * 1000, 2) if row["normalized_price"] is not None and row["quantity_dimension"] == "mass" else None
+        row["price_per_kg_currency"] = row["normalized_price_currency"] if row["price_per_kg"] is not None else None
         row["relevance_score"], row["relevance_status"] = _relevance(query, row["product"])
         row["evidence_quality_score"] = _evidence_quality(row)
         row["evidence_coverage"] = _coverage_label(row["evidence_quality_score"])
