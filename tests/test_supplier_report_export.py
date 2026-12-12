@@ -168,8 +168,8 @@ class SupplierReportTests(unittest.TestCase):
     def test_model_numbers_remain_part_of_product_identity(self):
         a=self.observation(sid="model-1200")
         b=self.observation(sid="model-1400")
-        a["product"]["title"]="چسب صنعتی مدل 1200 طول 10 متر"
-        b["product"]["title"]="چسب صنعتی مدل 1400 طول 10 متر"
+        a["product"]["title"]="چسب صنعتی مدل 10 طول 10 متر"
+        b["product"]["title"]="چسب صنعتی مدل 20 طول 10 متر"
         for item in (a,b):
             item["price"].update({"amount":100000,"currency":"IRT","price_kind":"asking"})
         offers,_=MODULE.collect_supplier_rows([a,b])
