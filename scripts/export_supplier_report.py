@@ -275,7 +275,7 @@ def collect_supplier_rows(observations, query="", profile=None):
     group_sellers = {}
     for row in offers:
         group = row.get("comparison_group")
-        if group:
+        if group and row.get("normalized_price") is not None and row.get("comparison_eligible"):
             group_sellers.setdefault(group, set()).add(row["seller_id"])
     for row in offers:
         peers = len(group_sellers.get(row.get("comparison_group"), set())) if row.get("comparison_group") else 0
