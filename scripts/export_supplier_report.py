@@ -132,19 +132,16 @@ def _quantity_evidence(product: dict, title: str) -> dict:
 def _identity_key(title: str, product: dict | None = None) -> str:
     """Strict title fingerprint; remove only numbers proven to be sale quantities."""
     text = (title or "").translate(_DIGITS).replace("ي", "ی").replace("ك", "ک").casefold()
-    quantity_numbers = set()
+    quantity_spans = set()
     for _, pattern in _QUANTITY_PATTERNS:
         for match in pattern.finditer(text):
-            value = _number(match.group(1))
-            if value is not None:
-                quantity_numbers.add(value)
-    tokens = re.findall(r"[0-9]+(?:[.,][0-9]+)?|[a-z]+|[آ-ی]+", text)
+            quantity_spans.add(match.span(1))
     kept = []
-    for token in tokens:
+    for match in re.finditer(r"[0-9]+(?:[.,][0-9]+)?|[a-z]+|[آ-ی]+", text):
+        token = match.group(0)
         if token in _PACKAGING_WORDS:
             continue
-        numeric = _number(token)
-        if numeric is not None and numeric in quantity_numbers:
+        if _number(token) is not None and match.span() in quantity_spans:
             continue
         kept.append(token)
     structured = []
