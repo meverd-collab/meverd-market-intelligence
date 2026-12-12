@@ -209,6 +209,19 @@ class SupplierReportTests(unittest.TestCase):
         self.assertIsNone(offers[0]["normalized_price"])
         self.assertIn("dimension_not_allowed_by_product_profile",offers[0]["comparison_block_reasons"])
 
+    def test_unreliable_seller_price_cannot_be_comparison_eligible(self):
+        a=self.observation(sid="seller-a")
+        b=self.observation(sid="seller-b")
+        for item in (a,b):
+            item["product"]["title"]="لواشک آلو 250 گرم"
+            item["price"].update({"amount":100000,"currency":"IRT","price_kind":"asking"})
+        a["seller"]["price_unreliable"]=True
+        offers,_=MODULE.collect_supplier_rows([a,b])
+        self.assertFalse(offers[0]["comparison_eligible"])
+        self.assertIn("seller_price_marked_unreliable",offers[0]["comparison_block_reasons"])
+        self.assertFalse(offers[1]["comparison_eligible"])
+        self.assertEqual(offers[1]["comparison_peer_count"],1)
+
     def test_currency_and_price_basis_are_mandatory(self):
         item=self.observation()
         item["product"]["title"]="لواشک آلو 250 گرم"
