@@ -192,17 +192,60 @@ def _price_per_kg(product: dict, price: dict, title: str, sale_format: str):
     return round(fields["normalized_price"] * 1000, 2), fields["normalized_price_currency"]
 
 def _relevance(query: str, title: str) -> tuple[float, str]:
-    """Conservative title/query overlap; labels only, never drops source rows."""
+    """Classify lavashak searches into direct products, adjacent snacks, ingredients and off-topic results.
+
+    This is a conservative title-only triage label. It never removes observations and
+    never claims that an ingredient is a finished lavashak product.
+    """
+    import unicodedata
+
+    def clean(value):
+        value = (value or "").translate(_DIGITS).replace("ي", "ی").replace("ك", "ک")
+        value = value.replace("\u200c", " ").casefold()
+        value = "".join(ch for ch in unicodedata.normalize("NFKC", value)
+                        if unicodedata.category(ch) != "Mn")
+        return re.sub(r"\\s+", " ", value).strip()
+
     def tokens(value):
-        value = (value or "").translate(_DIGITS).replace("ي", "ی").replace("ك", "ک").casefold()
-        found = set(re.findall(r"[0-9a-zآ-ی]+", value))
-        aliases = {"نواری": "پهن", "نوارچسب": "پهن"}
-        return {aliases.get(token, token) for token in found if len(token) > 1}
+        return set(re.findall(r"[0-9a-zآ-ی]+", clean(value)))
+
+    qtext, text = clean(query), clean(title)
     wanted, actual = tokens(query), tokens(title)
     if not wanted:
         return 0.0, "عبارت جست‌وجو نامشخص"
+
+    if "لواشک" in qtext or "لواشکی" in qtext:
+        # Keep compound/confectionery forms separate from plain lavashak listings.
+        hybrid_terms = ("شکلات", "تافی", "ترشک")
+        if "لواشکی" in actual or ("لواشک" in actual and any(term in text for term in hybrid_terms)):
+            return 0.80, "محصول لواشکی/ترکیبی"
+        if "لواشک" in actual:
+            return 1.0, "مرتبط مستقیم"
+
+        # Sour snacks and traditional sour preparations are adjacent products,
+        # not direct lavashak matches.
+        if any(term in text for term in ("ترشک", "قره قروت", "قره قورت", "قره‌قروت")):
+            return 0.65, "محصول مجاور"
+        if ("تمر" in actual and any(term in text for term in ("آلبالو", "زغال", "چند", "سسی"))):
+            return 0.60, "محصول مجاور"
+        if any(term in text for term in ("تمر هندی", "تمرهندی", "تمبر هندی", "تمبرهندی", "رب تمر")):
+            return 0.45, "چاشنی/محصول مجاور"
+
+        # Normalize the spaced spelling of زردآلو before testing plum tokens.
+        fruit_text = text.replace("زرد آلو", "زردآلو")
+        fruit_tokens = tokens(fruit_text)
+        if any(term in fruit_tokens for term in ("آلو", "آلوچه", "الو", "آاو")) or "آلوجنگلی" in fruit_text:
+            return 0.40, "ماده اولیه احتمالی"
+        if any(term in fruit_tokens for term in ("آلبالو", "گیلاس", "زغال", "اخته", "زرشک")):
+            return 0.40, "ماده اولیه احتمالی"
+        if any(term in fruit_tokens for term in ("زردآلو", "قیسی", "قیصی", "برگه", "هلو", "توت", "فرنگی", "عناب", "انبه")) or "میوه خشک" in fruit_text:
+            return 0.35, "ماده اولیه احتمالی"
+        if any(term in fruit_tokens for term in ("تافی", "شکلات", "آبنبات", "بستنی", "حبه")):
+            return 0.05, "نامرتبط"
+        return 0.15, "بازبینی انسانی"
+
     score = round(len(wanted & actual) / len(wanted), 4)
-    status = "مرتبط" if score >= 0.75 else "نیازمند بررسی" if score >= 0.5 else "احتمالاً نامرتبط"
+    status = "مرتبط مستقیم" if score >= 0.75 else "نیازمند بررسی" if score >= 0.5 else "نامرتبط"
     return score, status
 
 
