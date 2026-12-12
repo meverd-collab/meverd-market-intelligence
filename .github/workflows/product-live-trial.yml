@@ -9,7 +9,7 @@ on:
         default: "نخودچی دو آتیشه ساده بی نمک فله 20 کیلو"
         type: string
       confirm_live_probe:
-        description: "برای درخواست زنده YES؛ برای اجرای تست‌های آفلاین NO"
+        description: "NO فقط تست آفلاین؛ YES یک جست‌وجوی زنده و فقط خواندنی"
         required: true
         default: "NO"
         type: choice
