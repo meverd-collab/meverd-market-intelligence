@@ -22,6 +22,11 @@ MAX_PAGES = 1000  # Emergency loop guard; normal termination is source-driven.
 class SourceRequestError(RuntimeError):
     """A source request failed or returned an invalid response."""
 
+    def __init__(self, message: str, *, status_code: int | None = None, provider_code: str | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.provider_code = provider_code
+
 
 def _aware(value: datetime | None) -> datetime:
     result = value or datetime.now(timezone.utc)
@@ -179,9 +184,16 @@ class NestApiClient:
                 pass
             error = error_payload.get("error", {}) if isinstance(error_payload, dict) else {}
             code = error.get("code") if isinstance(error, dict) else error
+            detail = ""
+            if isinstance(error, dict):
+                detail = error.get("message") or error.get("detail") or error.get("details") or ""
             if exc.code == 404 and code in {"NO_RESULTS", "NO_PRODUCTS_FOUND"}:
                 return {"success": True, "data": [] if source == "digikala" else {"products": []}}
-            raise SourceRequestError(f"{source}: HTTP {exc.code} ({code or 'unspecified'})") from exc
+            diagnostic = f"; detail={str(detail)[:500]}" if detail else ""
+            raise SourceRequestError(
+                f"{source}: HTTP {exc.code} ({code or 'unspecified'}){diagnostic}",
+                status_code=exc.code, provider_code=str(code) if code else None,
+            ) from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise SourceRequestError(f"{source}: request failed: {exc}") from exc
         if len(raw) > self.max_response_bytes:
