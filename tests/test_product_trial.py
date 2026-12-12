@@ -74,6 +74,21 @@ class ProductTrialTests(unittest.TestCase):
             for name in ("observations.sqlite3", "observations.json", "report.json", "summary.md"):
                 self.assertTrue((Path(directory) / name).exists())
 
+    def test_torob_490_stops_remaining_seller_probes(self):
+        class GatedTorob(FakeTorob):
+            def sellers(self, product_id, *, product_title, product_url):
+                self.seller_calls.append(product_id)
+                from meverd_market_intelligence.collectors.torob import TorobRequestError
+                raise TorobRequestError("HTTP 490", status_code=490)
+        with tempfile.TemporaryDirectory() as directory:
+            torob, nestapi = GatedTorob(), FakeNestApi()
+            result = run_trial("محصول آزمایشی", output_dir=directory, torob_client=torob,
+                               nestapi_client=nestapi, as_of=NOW)
+            self.assertEqual(len(torob.seller_calls),1)
+            self.assertEqual(result["source_status"]["torob"]["seller_products_skipped_after_stop"],5)
+            self.assertTrue(result["source_status"]["torob"]["seller_status"].startswith("stopped:provider_http_490"))
+            self.assertEqual(result["exit_status"],"partial")
+
     def test_repeat_trial_is_idempotent_for_same_observation_ids(self):
         with tempfile.TemporaryDirectory() as directory:
             for _ in range(2):
