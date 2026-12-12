@@ -129,7 +129,8 @@ class SupplierReportTests(unittest.TestCase):
         offers,ranks=MODULE.collect_supplier_rows([row],query="محصول")
         self.assertGreater(offers[0]["evidence_quality_score"],0)
         self.assertEqual(offers[0]["evidence_coverage"],"شواهد نسبتاً کامل")
-        self.assertEqual(offers[0]["relevance_status"],"مرتبط")
+        # Generic queries retain the legacy generic relevance label; lavashak queries use the detailed taxonomy.
+        self.assertEqual(offers[0]["relevance_status"],"مرتبط مستقیم")
 
     def test_workbook_contains_evidence_and_relevance_columns(self):
         try:
