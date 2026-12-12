@@ -26,7 +26,7 @@ Offer and ranking sheets also label supply format as bulk, packaged, or unknown.
 
 The workbook now adds an automatic **evidence-completeness score (0–100)** and an evidence-review priority rank. This score measures whether the record has a source URL, seller identity, product title, observation timestamp, interpretable price/currency, known availability, seller feedback, shipping/terms, and observation ID. It is not a commercial seller rating and must not be interpreted as proof of trustworthiness or supply quality.
 
-Every offer is also labeled with a query/title relevance score and one of three statuses: relevant, needs review, or probably unrelated. These labels do not delete or suppress source records; all returned observations remain available in the offers/history sheets.
+Every offer is also labeled with a query/title relevance score and one of three statuses: relevant, needs review, or probably unrelated. These labels do not delete or suppress seller-bearing offers. Observations without seller identity remain in the canonical JSON/SQLite data, even though they are not supplier rows in the workbook.
 
 Proposed editable weights: comparable price 35%, availability/capacity 20%, seller credibility 20%, shipping/terms 15%, evidence transparency 10%. These weights are not yet a binding company policy.
 
