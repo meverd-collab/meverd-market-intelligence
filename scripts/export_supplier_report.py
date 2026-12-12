@@ -125,8 +125,10 @@ def _identity_key(title: str) -> str:
         kept.append(token)
     return " ".join(kept)
 
-def _comparison_fields(product: dict, price: dict, title: str, sale_format: str) -> dict:
+def _comparison_fields(product: dict, price: dict, title: str, sale_format: str, profile: dict | None = None) -> dict:
     quantity = _quantity_evidence(product, title)
+    profile = profile or {}
+    allowed_dimensions = profile.get("allowed_dimensions", ["mass", "volume", "length", "count"])
     amount = _number(price.get("amount"))
     currency = price.get("currency")
     price_kind = price.get("price_kind")
@@ -137,6 +139,7 @@ def _comparison_fields(product: dict, price: dict, title: str, sale_format: str)
     if price_kind != "asking": reasons.append("price_basis_not_asking")
     if sale_format == "نامشخص": reasons.append("sale_format_unknown")
     if quantity["confidence"] != "high": reasons.append(quantity["quantity_issue"] or "quantity_unverified")
+    if quantity["dimension"] and quantity["dimension"] not in allowed_dimensions: reasons.append("dimension_not_allowed_by_product_profile")
     if not identity: reasons.append("product_identity_insufficient")
     normalized = None
     if not reasons:
@@ -200,7 +203,7 @@ def _coverage_label(score: int) -> str:
     return "شواهد نسبتاً کامل" if score >= 80 else "شواهد متوسط" if score >= 50 else "شواهد ناکافی"
 
 
-def collect_supplier_rows(observations, query=""):
+def collect_supplier_rows(observations, query="", profile=None):
     offers, latest = [], OrderedDict()
     for item in observations:
         seller = item.get("seller")
@@ -235,7 +238,7 @@ def collect_supplier_rows(observations, query=""):
             "issues": "; ".join(str(x) for x in (item.get("quality") or {}).get("issues", []))
                 if isinstance(item.get("quality"), dict) else "",
         }
-        row.update(_comparison_fields(product, price, row["product"], row["seller_format"]))
+        row.update(_comparison_fields(product, price, row["product"], row["seller_format"], profile))
         row["price_per_kg"] = round(row["normalized_price"] * 1000, 2) if row["normalized_price"] is not None and row["quantity_dimension"] == "mass" else None
         row["price_per_kg_currency"] = row["normalized_price_currency"] if row["price_per_kg"] is not None else None
         row["relevance_score"], row["relevance_status"] = _relevance(query, row["product"])
@@ -244,13 +247,13 @@ def collect_supplier_rows(observations, query=""):
         offers.append(row)
         key = (row["product"].casefold(), row["source"].casefold(), row["seller_id"].casefold(), row["seller_format"])
         if key not in latest or row["observed"] > latest[key]["observed"]: latest[key] = row
-    group_counts = {}
+    group_sellers = {}
     for row in offers:
         group = row.get("comparison_group")
         if group:
-            group_counts[group] = group_counts.get(group, 0) + 1
+            group_sellers.setdefault(group, set()).add(row["seller_id"])
     for row in offers:
-        peers = group_counts.get(row.get("comparison_group"), 0) if row.get("comparison_group") else 0
+        peers = len(group_sellers.get(row.get("comparison_group"), set())) if row.get("comparison_group") else 0
         row["comparison_peer_count"] = peers
         row["comparison_eligible"] = bool(row.get("comparison_eligible") and peers >= 2)
         if row.get("normalized_price") is not None and peers < 2:
@@ -262,7 +265,7 @@ def collect_supplier_rows(observations, query=""):
             latest[key] = row
     return offers, list(latest.values())
 
-def build_workbook(input_path, output_path):
+def build_workbook(input_path, output_path, profile_path=None):
     try:
         from openpyxl import Workbook
         from openpyxl.comments import Comment
@@ -272,7 +275,11 @@ def build_workbook(input_path, output_path):
     except ImportError as exc:
         raise RuntimeError('Install optional dependency: pip install -e ".[reports]"') from exc
     query, observations = load_observations(input_path)
-    offer_rows, rank_rows = collect_supplier_rows(observations, query)
+    profile = {}
+    if profile_path:
+        profile_data = json.loads(Path(profile_path).read_text(encoding="utf-8"))
+        profile = profile_data.get("default", profile_data) if isinstance(profile_data, dict) else {}
+    offer_rows, rank_rows = collect_supplier_rows(observations, query, profile)
     wb = Workbook()
     guide=wb.active; guide.title="راهنما"
     rank=wb.create_sheet("رتبه‌بندی فروشندگان")
