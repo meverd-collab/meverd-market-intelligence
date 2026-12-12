@@ -1,0 +1,81 @@
+name: Targeted Live Diagnostics (Read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: "عبارت جست‌وجو برای باسلام"
+        required: true
+        default: "لواشک"
+        type: string
+      torob_product_id:
+        description: "شناسه محصول ترب از اجرای قبلی"
+        required: true
+        default: "ca134c76-4906-4e0a-9444-93172d50e7d8"
+        type: string
+      confirm_live_probe:
+        description: "NO فقط تست آفلاین؛ YES دقیقاً دو درخواست زنده و خواندنی"
+        required: true
+        default: "NO"
+        type: choice
+        options:
+          - "NO"
+          - "YES"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meverd-targeted-live-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  targeted-diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run offline unit suite
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -v
+
+      - name: Run exactly two targeted read-only probes
+        if: inputs.confirm_live_probe == 'YES'
+        env:
+          PYTHONPATH: src
+          PRODUCT_QUERY: ${{ inputs.query }}
+          TOROB_PRODUCT_ID: ${{ inputs.torob_product_id }}
+        run: |
+          python scripts/probe_live_sources.py \
+            --query "$PRODUCT_QUERY" \
+            --torob-product-id "$TOROB_PRODUCT_ID"
+
+      - name: Record offline-only mode
+        if: inputs.confirm_live_probe != 'YES'
+        run: echo "Offline tests completed. No marketplace requests were sent." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Add diagnostic summary
+        if: always() && inputs.confirm_live_probe == 'YES'
+        run: |
+          if [ -f live-probe-report.json ]; then
+            cat live-probe-report.json >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No diagnostic report was produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Preserve diagnostic report
+        if: always() && inputs.confirm_live_probe == 'YES'
+        uses: actions/upload-artifact@v4
+        with:
+          name: meverd-targeted-live-diagnostics
+          path: live-probe-report.json
+          if-no-files-found: warn
+          retention-days: 7
