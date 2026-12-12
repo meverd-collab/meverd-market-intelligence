@@ -57,6 +57,8 @@ _PACK_COUNT_RE = re.compile(r"(?:بسته|پک|کارتن|جعبه)\s*[0-9]+\s*(
 _PACKAGING_WORDS = {"بسته", "بسته‌بندی", "پاکت", "قوطی", "پک", "کارتن", "جعبه", "فله", "عمده", "هر", "کیلو", "کیلویی", "گرمی", "گرم", "کیلوگرمی", "کیلوگرم", "میلی‌لیتر", "میلیلیتر", "لیتری", "متری", "سانتی‌متری", "عددی", "تایی", "لیتر", "میلی", "عدد", "قطعه", "برگ", "رول", "حلقه"}
 
 def _number(value):
+    if isinstance(value, bool):
+        return None
     try:
         return float(str(value).translate(_DIGITS).replace(",", "."))
     except (TypeError, ValueError):
@@ -257,6 +259,11 @@ def collect_supplier_rows(observations, query="", profile=None):
                 if isinstance(item.get("quality"), dict) else "",
         }
         row.update(_comparison_fields(product, price, row["product"], row["seller_format"], profile))
+        if row.get("comparison_group"):
+            row["comparison_group"] = row["comparison_group"] + "|" + row["source"].casefold()
+        if row.get("seller_price_unreliable") is True:
+            row["comparison_eligible"] = False
+            row["comparison_block_reasons"] = ";".join(filter(None, [row.get("comparison_block_reasons"), "seller_price_marked_unreliable"]))
         row["price_per_kg"] = round(row["normalized_price"] * 1000, 2) if row["normalized_price"] is not None and row["quantity_dimension"] == "mass" else None
         row["price_per_kg_currency"] = row["normalized_price_currency"] if row["price_per_kg"] is not None else None
         row["relevance_score"], row["relevance_status"] = _relevance(query, row["product"])
