@@ -108,7 +108,7 @@ class SupplierReportTests(unittest.TestCase):
         row["price"].update({"amount":100,"currency":"IRT"})
         offers,ranks=MODULE.collect_supplier_rows([row],query="محصول")
         self.assertGreater(offers[0]["evidence_quality_score"],0)
-        self.assertEqual(offers[0]["evidence_coverage"],"شواهد متوسط")
+        self.assertEqual(offers[0]["evidence_coverage"],"شواهد نسبتاً کامل")
         self.assertEqual(offers[0]["relevance_status"],"مرتبط")
 
     def test_missing_observations_rejected(self):
