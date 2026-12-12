@@ -105,6 +105,7 @@ class SupplierReportTests(unittest.TestCase):
     def test_evidence_score_is_separate_from_commercial_rank(self):
         row=self.observation()
         row["product"]["title"]="محصول"
+        row["product"]["sale_unit"]="kg"
         row["price"].update({"amount":100,"currency":"IRT"})
         offers,ranks=MODULE.collect_supplier_rows([row],query="محصول")
         self.assertGreater(offers[0]["evidence_quality_score"],0)
