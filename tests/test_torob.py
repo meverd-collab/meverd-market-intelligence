@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import json
+from urllib.error import HTTPError
 import unittest
 from unittest.mock import patch
 
@@ -97,6 +98,16 @@ class TorobAdapterTests(unittest.TestCase):
     def test_naive_timestamp_is_rejected(self):
         with self.assertRaises(ValueError):
             parse_torob([], observed_at=datetime(2026, 12, 7))
+
+    @patch("meverd_market_intelligence.collectors.torob.urlopen")
+    def test_http_490_exposes_status_and_short_diagnostic(self, mock_urlopen):
+        from io import BytesIO
+        error = HTTPError("https://torob.test", 490, "provider gate", {}, BytesIO(b'blocked'))
+        mock_urlopen.side_effect = error
+        with self.assertRaises(TorobRequestError) as caught:
+            TorobClient().sellers("product-key")
+        self.assertEqual(caught.exception.status_code, 490)
+        self.assertIn("blocked", str(caught.exception))
 
     @patch("meverd_market_intelligence.collectors.torob.urlopen")
     def test_client_fetches_multiple_pages_and_keeps_all_results(self, mock_urlopen):

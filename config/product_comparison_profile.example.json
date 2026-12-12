@@ -1,0 +1,14 @@
+{
+  "default": {
+    "allowed_dimensions": [
+      "mass",
+      "volume",
+      "length",
+      "count"
+    ],
+    "accepted_currencies": [
+      "IRT",
+      "IRR"
+    ]
+  }
+}

@@ -114,7 +114,9 @@ def run_trial(
             if item.source_record_id:
                 products_by_id.setdefault(item.source_record_id, item)
         seller_attempts = seller_successes = seller_failures = seller_offer_count = 0
-        for product_id, selected in list(products_by_id.items())[:MAX_TOROB_SELLER_PRODUCTS]:
+        seller_stop_reason = None
+        selected_products = list(products_by_id.items())[:MAX_TOROB_SELLER_PRODUCTS]
+        for product_id, selected in selected_products:
             seller_attempts += 1
             statuses["torob"]["seller_request_attempted"] = True
             try:
@@ -131,12 +133,27 @@ def run_trial(
                 statuses["torob"].setdefault("seller_errors", []).append(
                     f"{product_id}:{type(exc).__name__}:{exc}"
                 )
+                # HTTP 490/429 is a provider/rate gate. Stop probing immediately instead of
+                # generating hundreds of identical failures and unnecessary external requests.
+                if getattr(exc, "status_code", None) in {429, 490}:
+                    seller_stop_reason = f"provider_http_{exc.status_code}"
+                    break
         statuses["torob"]["seller_products_available"] = len(products_by_id)
+        statuses["torob"]["seller_products_skipped_after_stop"] = (
+            max(0, len(selected_products) - seller_attempts) if seller_stop_reason else 0
+        )
+        if seller_stop_reason:
+            statuses["torob"]["seller_stop_reason"] = seller_stop_reason
         statuses["torob"]["seller_products_attempted"] = seller_attempts
         statuses["torob"]["seller_products_guard"] = MAX_TOROB_SELLER_PRODUCTS
         statuses["torob"]["seller_offer_count"] = seller_offer_count
         if not products_by_id:
             statuses["torob"]["seller_status"] = "skipped:no_product_key"
+        elif seller_stop_reason:
+            statuses["torob"]["seller_status"] = (
+                f"stopped:{seller_stop_reason}:{seller_successes}_products_ok:"
+                f"{seller_failures}_failed:{statuses['torob']['seller_products_skipped_after_stop']}_skipped"
+            )
         elif seller_failures:
             statuses["torob"]["seller_status"] = f"partial:{seller_successes}_products_ok:{seller_failures}_failed"
         else:
@@ -198,7 +215,8 @@ def run_trial(
         "report": str(out / "report.json"), "summary": str(out / "summary.md"),
     }
     failed = sum(1 for item in statuses.values() if item["status"] == "failed")
-    seller_failures = int(statuses["torob"].get("seller_status", "").startswith("partial:"))
+    seller_status = statuses["torob"].get("seller_status", "")
+    seller_failures = int(seller_status.startswith(("partial:", "stopped:")))
     seller_guarded = statuses["torob"].get("seller_products_available", 0) > MAX_TOROB_SELLER_PRODUCTS
     guarded = sum(1 for item in statuses.values()
                   if item.get("pagination", {}).get("termination_reason") == "max_pages_safety_guard")

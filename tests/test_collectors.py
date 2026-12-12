@@ -85,6 +85,18 @@ class NestApiAdapterTests(unittest.TestCase):
             parse_digikala({"success": True, "data": []}, observed_at=datetime(2026, 12, 7))
 
     @patch("meverd_market_intelligence.collectors.nestapi.urlopen")
+    def test_http_422_preserves_provider_validation_detail(self, mock_urlopen):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        body = b'{"success":false,"error":{"code":"VALIDATION_ERROR","message":"page must be a positive integer"}}'
+        mock_urlopen.side_effect = HTTPError("https://nestapi.test", 422, "validation", {}, BytesIO(body))
+        with self.assertRaises(SourceRequestError) as caught:
+            NestApiClient().search("basalam", "لواشک")
+        self.assertEqual(caught.exception.status_code, 422)
+        self.assertEqual(caught.exception.provider_code, "VALIDATION_ERROR")
+        self.assertIn("positive integer", str(caught.exception))
+
+    @patch("meverd_market_intelligence.collectors.nestapi.urlopen")
     def test_digikala_paginates_beyond_twenty_and_stops_on_short_page(self, mock_urlopen):
         page1 = [{"id": i, "title_fa": f"کالا {i}"} for i in range(20)]
         page2 = [{"id": 20, "title_fa": "کالای ۲۰"}]
