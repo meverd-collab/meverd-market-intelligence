@@ -137,6 +137,83 @@ class SupplierReportTests(unittest.TestCase):
             self.assertIn("COUNTIFS",ranking["S2"].value)
             self.assertIn("تأییدشده",ranking["M2"].value)
 
+    def test_comparison_requires_two_distinct_sellers_and_same_product_identity(self):
+        a=self.observation(sid="seller-a")
+        b=self.observation(sid="seller-b")
+        a["product"]["title"]="لواشک آلو 250 گرم"
+        b["product"]["title"]="لواشک آلو 500 گرم"
+        a["price"].update({"amount":100000,"currency":"IRT","price_kind":"asking"})
+        b["price"].update({"amount":180000,"currency":"IRT","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([a,b],query="لواشک")
+        self.assertEqual([x["normalized_price"] for x in offers],[400.0,360.0])
+        self.assertTrue(all(x["comparison_eligible"] for x in offers))
+        self.assertEqual([x["comparison_peer_count"] for x in offers],[2,2])
+        self.assertEqual(len({x["comparison_group"] for x in offers}),1)
+
+    def test_different_flavours_or_grades_are_not_compared(self):
+        a=self.observation(sid="seller-a")
+        b=self.observation(sid="seller-b")
+        a["product"]["title"]="لواشک آلو 250 گرم"
+        b["product"]["title"]="لواشک انار 250 گرم"
+        for item in (a,b):
+            item["price"].update({"amount":100000,"currency":"IRT","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([a,b],query="لواشک")
+        self.assertTrue(all(x["normalized_price"] is not None for x in offers))
+        self.assertTrue(all(not x["comparison_eligible"] for x in offers))
+        self.assertTrue(all(x["comparison_peer_count"] == 1 for x in offers))
+
+    def test_bulk_and_packaged_offers_are_never_in_same_comparison_group(self):
+        bulk=self.observation(sid="bulk")
+        pack=self.observation(sid="pack")
+        bulk["product"].update({"title":"نخودچی فله هر کیلو","sale_unit":"kg"})
+        pack["product"]["title"]="نخودچی بسته 1000 گرم"
+        for item in (bulk,pack):
+            item["price"].update({"amount":250000,"currency":"IRT","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([bulk,pack],query="نخودچی")
+        self.assertNotEqual(offers[0]["comparison_group"],offers[1]["comparison_group"])
+        self.assertTrue(all(not x["comparison_eligible"] for x in offers))
+
+    def test_multipack_count_and_mixed_quantity_are_blocked(self):
+        items=[]
+        for sid,title in (("multi","چسب بسته 2 عددی 10 متر"),("mixed","لواشک 250 گرم به همراه آلو 100 گرم")):
+            item=self.observation(sid=sid)
+            item["product"]["title"]=title
+            item["price"].update({"amount":100000,"currency":"IRT","price_kind":"asking"})
+            items.append(item)
+        offers,_=MODULE.collect_supplier_rows(items)
+        self.assertTrue(all(x["normalized_price"] is None for x in offers))
+        self.assertIn("multipack_count_ambiguous",offers[0]["comparison_block_reasons"])
+        self.assertIn("multiple_or_mixed_quantities",offers[1]["comparison_block_reasons"])
+
+    def test_volume_length_and_count_use_consistent_base_units(self):
+        cases=[("شامپو 1 لیتر","volume","ml",1000.0),
+               ("چسب 2 متر","length","mm",2000.0),
+               ("مداد 10 عدد","count","count",10.0)]
+        for idx,(title,dimension,unit,quantity) in enumerate(cases):
+            item=self.observation(sid=f"seller-{idx}")
+            item["product"]["title"]=title
+            item["price"].update({"amount":100000,"currency":"IRT","price_kind":"asking"})
+            offers,_=MODULE.collect_supplier_rows([item])
+            self.assertEqual(offers[0]["quantity_dimension"],dimension)
+            self.assertEqual(offers[0]["quantity_base_unit"],unit)
+            self.assertEqual(offers[0]["quantity_value"],quantity)
+
+    def test_product_profile_can_disable_a_quantity_dimension(self):
+        item=self.observation()
+        item["product"]["title"]="چسب 2 متر"
+        item["price"].update({"amount":100000,"currency":"IRT","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([item],profile={"allowed_dimensions":["mass"],"accepted_currencies":["IRT"]})
+        self.assertIsNone(offers[0]["normalized_price"])
+        self.assertIn("dimension_not_allowed_by_product_profile",offers[0]["comparison_block_reasons"])
+
+    def test_currency_and_price_basis_are_mandatory(self):
+        item=self.observation()
+        item["product"]["title"]="لواشک آلو 250 گرم"
+        item["price"].update({"amount":100000,"currency":"unknown","price_kind":"asking"})
+        offers,_=MODULE.collect_supplier_rows([item])
+        self.assertIsNone(offers[0]["normalized_price"])
+        self.assertIn("currency_unknown",offers[0]["comparison_block_reasons"])
+
     def test_missing_observations_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"bad.json"; p.write_text('{"query":"x"}',encoding="utf-8")
