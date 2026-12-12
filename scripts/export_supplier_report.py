@@ -54,7 +54,7 @@ _QUANTITY_PATTERNS = [
     ("count", re.compile(r"(?<![0-9])([0-9]+)\s*(عدد|عددی|قطعه|برگ|رول|حلقه|تایی)", re.I)),
 ]
 _PACK_COUNT_RE = re.compile(r"(?:بسته|پک|کارتن|جعبه)\s*[0-9]+\s*(?:عدد|عددی|تایی)|[0-9]+\s*(?:عددی|تایی)\s*(?:بسته|پک|کارتن|جعبه)|(?:چندتایی|دوتایی|سه\s*تایی|چهارتایی|[0-9]+\s*[- ]?(?:packs?|pcs|pieces))", re.I)
-_PACKAGING_WORDS = {"بسته", "بسته‌بندی", "پاکت", "قوطی", "پک", "کارتن", "جعبه", "فله", "عمده", "هر", "کیلو", "کیلویی", "گرمی", "گرم", "کیلوگرمی", "کیلوگرم", "میلی‌لیتر", "میلیلیتر", "لیتری", "متری", "سانتی‌متری", "عددی", "تایی", "لیتر", "میلی", "عدد", "قطعه", "برگ", "رول", "حلقه"}
+_PACKAGING_WORDS = {"بسته", "بسته‌بندی", "پاکت", "قوطی", "پک", "کارتن", "جعبه", "فله", "عمده", "هر", "کیلو", "کیلویی", "گرمی", "گرم", "کیلوگرمی", "کیلوگرم", "میلی‌لیتر", "میلیلیتر", "لیتری", "متری", "سانتی‌متری", "عددی", "تایی", "لیتر", "میلی", "عدد", "قطعه", "برگ", "رول", "حلقه", "سانتی", "سانتیمتر", "متر", "میلی", "لیتر", "mm", "cm", "m", "l", "ml", "kg", "g"}
 
 def _number(value):
     if isinstance(value, bool):
@@ -130,14 +130,21 @@ def _quantity_evidence(product: dict, title: str) -> dict:
             "quantity_issue": ""}
 
 def _identity_key(title: str, product: dict | None = None) -> str:
-    """Strict title fingerprint: keeps variant/grade/flavour/brand distinctions."""
+    """Strict title fingerprint; remove only numbers proven to be sale quantities."""
     text = (title or "").translate(_DIGITS).replace("ي", "ی").replace("ك", "ک").casefold()
-    text = re.sub(r"[^\wآ-ی]+", " ", text)
+    quantity_numbers = set()
+    for _, pattern in _QUANTITY_PATTERNS:
+        for match in pattern.finditer(text):
+            value = _number(match.group(1))
+            if value is not None:
+                quantity_numbers.add(value)
+    tokens = re.findall(r"[0-9]+(?:[.,][0-9]+)?|[a-z]+|[آ-ی]+", text)
     kept = []
-    for token in text.split():
-        if token in _PACKAGING_WORDS or re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?", token):
+    for token in tokens:
+        if token in _PACKAGING_WORDS:
             continue
-        if any(pattern.search(token) for _, pattern in _QUANTITY_PATTERNS):
+        numeric = _number(token)
+        if numeric is not None and numeric in quantity_numbers:
             continue
         kept.append(token)
     structured = []
