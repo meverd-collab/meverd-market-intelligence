@@ -99,8 +99,27 @@ class SupplierReportTests(unittest.TestCase):
         offers,ranks=MODULE.collect_supplier_rows(rows,query="لواشک")
         self.assertEqual(len(offers),2)
         self.assertEqual(len(ranks),2)
-        self.assertEqual(offers[0]["relevance_status"],"مرتبط")
-        self.assertEqual(offers[1]["relevance_status"],"احتمالاً نامرتبط")
+        self.assertEqual(offers[0]["relevance_status"],"مرتبط مستقیم")
+        self.assertEqual(offers[1]["relevance_status"],"ماده اولیه احتمالی")
+
+    def test_lavashak_relevance_separates_adjacent_products_and_unrelated_sweets(self):
+        titles = [
+            ("لواشک آلو 250 گرم", "مرتبط مستقیم"),
+            ("ترشک آلوچه 400 گرم", "محصول مجاور"),
+            ("آلو خشک ترشینو 700 گرم", "ماده اولیه احتمالی"),
+            ("تافی ترش ترشی سون 1000 گرم", "نامرتبط"),
+            ("ترشک لواشکی ترشی سون 230 گرم", "محصول لواشکی/ترکیبی"),
+        ]
+        for idx, (title, expected) in enumerate(titles):
+            item = self.observation(sid=f"relevance-{idx}")
+            item["product"]["title"] = title
+            offers, _ = MODULE.collect_supplier_rows([item], query="لواشک")
+            self.assertEqual(offers[0]["relevance_status"], expected, title)
+
+    def test_persian_spacing_and_diacritics_do_not_misclassify_zard_alu_as_plum(self):
+        score, status = MODULE._relevance("لواشک", "برگه زرد آلو آفتابی 250 گرم")
+        self.assertEqual(status, "ماده اولیه احتمالی")
+        self.assertEqual(score, 0.35)
 
     def test_evidence_score_is_separate_from_commercial_rank(self):
         row=self.observation()
