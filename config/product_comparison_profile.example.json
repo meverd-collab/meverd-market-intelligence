@@ -1,0 +1,20 @@
+{
+  "default": {
+    "allowed_dimensions": [
+      "mass",
+      "volume",
+      "length",
+      "count"
+    ],
+    "require_explicit_or_structured_quantity": true,
+    "require_positive_asking_price": true,
+    "accepted_currencies": [
+      "IRT",
+      "IRR"
+    ],
+    "separate_supply_formats": true,
+    "require_exact_normalized_product_identity": true,
+    "require_two_distinct_sellers_for_comparison": true,
+    "do_not_compare_across_mixed_or_multipack_quantities": true
+  }
+}
