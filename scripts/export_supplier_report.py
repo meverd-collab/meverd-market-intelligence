@@ -54,7 +54,7 @@ _QUANTITY_PATTERNS = [
     ("count", re.compile(r"(?<![0-9])([0-9]+)\s*(عدد|عددی|قطعه|برگ|رول|حلقه|تایی)", re.I)),
 ]
 _PACK_COUNT_RE = re.compile(r"(?:بسته|پک|کارتن|جعبه)\s*[0-9]+\s*(?:عدد|عددی|تایی|بسته)?|[0-9]+\s*(?:عددی|تایی)\s*(?:بسته|پک|کارتن)", re.I)
-_PACKAGING_WORDS = {"بسته", "بسته‌بندی", "پاکت", "قوطی", "پک", "کارتن", "جعبه", "فله", "عمده", "هر", "کیلو", "کیلویی", "گرمی", "گرم", "کیلوگرمی", "کیلوگرم", "میلی‌لیتر", "میلیلیتر", "لیتری", "متری", "سانتی‌متری", "عددی", "تایی"}
+_PACKAGING_WORDS = {"بسته", "بسته‌بندی", "پاکت", "قوطی", "پک", "کارتن", "جعبه", "فله", "عمده", "هر", "کیلو", "کیلویی", "گرمی", "گرم", "کیلوگرمی", "کیلوگرم", "میلی‌لیتر", "میلیلیتر", "لیتری", "متری", "سانتی‌متری", "عددی", "تایی", "لیتر", "میلی", "عدد", "قطعه", "برگ", "رول", "حلقه"}
 
 def _number(value):
     try:
@@ -124,7 +124,7 @@ def _quantity_evidence(product: dict, title: str) -> dict:
             "evidence_source": m["source"], "confidence": "high", "pack_count_ambiguous": False,
             "quantity_issue": ""}
 
-def _identity_key(title: str) -> str:
+def _identity_key(title: str, product: dict | None = None) -> str:
     """Strict title fingerprint: keeps variant/grade/flavour/brand distinctions."""
     text = (title or "").translate(_DIGITS).replace("ي", "ی").replace("ك", "ک").casefold()
     text = re.sub(r"[^\wآ-ی]+", " ", text)
@@ -135,7 +135,12 @@ def _identity_key(title: str) -> str:
         if any(pattern.search(token) for _, pattern in _QUANTITY_PATTERNS):
             continue
         kept.append(token)
-    return " ".join(kept)
+    structured = []
+    for key in ("brand", "variant", "grade", "flavor", "flavour", "condition", "material", "model", "specification", "product_type"):
+        value = (product or {}).get(key)
+        if value is not None and str(value).strip():
+            structured.append(str(value).strip().casefold())
+    return " ".join(kept + structured)
 
 def _comparison_fields(product: dict, price: dict, title: str, sale_format: str, profile: dict | None = None) -> dict:
     quantity = _quantity_evidence(product, title)
@@ -144,7 +149,7 @@ def _comparison_fields(product: dict, price: dict, title: str, sale_format: str,
     amount = _number(price.get("amount"))
     currency = price.get("currency")
     price_kind = price.get("price_kind")
-    identity = _identity_key(title)
+    identity = _identity_key(title, product)
     reasons = []
     if amount is None or amount <= 0: reasons.append("price_missing_or_nonpositive")
     if currency not in profile.get("accepted_currencies", ["IRT", "IRR"]): reasons.append("currency_unknown")
@@ -167,6 +172,7 @@ def _comparison_fields(product: dict, price: dict, title: str, sale_format: str,
         "comparison_group": "|".join((identity, quantity["dimension"] or "", quantity["base_unit"] or "",
                                       sale_format, str(currency or ""), str(price_kind or ""))) if not reasons else "",
         "comparison_eligible": not reasons, "comparison_block_reasons": ";".join(reasons),
+        "price_comparison_scope": "قیمت اعلامی کالا؛ بدون حمل، تخفیف حجمی، مالیات و شروط حداقل سفارش",
     }
 
 def _price_per_kg(product: dict, price: dict, title: str, sale_format: str):
@@ -366,11 +372,11 @@ def build_workbook(input_path, output_path, profile_path=None):
     rank.add_data_validation(status); status.add(f"O2:O{end}")
     rank["M1"].comment=Comment("بدون تکمیل هر پنج معیار و تأیید وضعیت، رتبه محاسبه نمی‌شود.","MEVERD")
 
-    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38,"Z":16,"AA":22,"AB":16,"AC":16,"AD":22,"AE":18,"AF":14,"AG":14,"AH":24,"AI":16,"AJ":16,"AK":20,"AL":14,"AM":42,"AN":18,"AO":20,"AP":34})
-    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده","نوع عرضه","قیمت معادل هر کیلو","ارز قیمت هر کیلو","امتیاز ارتباط","وضعیت ارتباط","مقدار فروش نرمال‌شده","بعد مقدار","واحد پایه","منبع استخراج مقدار","اطمینان مقدار","ابهام تعداد بسته","قیمت به ازای واحد پایه","ارز نرمال‌شده","گروه مقایسه","تعداد همتای قابل مقایسه","مجاز برای مقایسه قیمت؟","علت منع مقایسه"])
+    setup(offers,{"A":23,"B":22,"C":20,"D":18,"E":13,"F":17,"G":24,"H":34,"I":15,"J":24,"K":15,"L":24,"M":14,"N":17,"O":15,"P":15,"Q":16,"R":26,"S":17,"T":14,"U":18,"V":21,"W":28,"X":28,"Y":38,"Z":16,"AA":22,"AB":16,"AC":16,"AD":22,"AE":18,"AF":14,"AG":14,"AH":24,"AI":16,"AJ":16,"AK":20,"AL":14,"AM":42,"AN":18,"AO":20,"AP":34,"AQ":54})
+    header(offers,["محصول","فروشنده","شناسه فروشنده","شهر فروشنده","منبع","نوع رکورد","شناسه پیشنهاد","لینک","قیمت خام","ارز / وضعیت ارز","نوع قیمت","واحد / وضعیت واحد","تعداد بسته","موجودی","هزینه ارسال","حداقل سفارش","زمان تحویل","شرایط پرداخت/مرجوعی","امتیاز خام فروشنده","تعداد بازخورد","قیمت غیرقابل اتکا؟","تعداد پیشنهاد اعلامی","زمان مشاهده","شناسه مشاهده","هشدار داده","نوع عرضه","قیمت معادل هر کیلو","ارز قیمت هر کیلو","امتیاز ارتباط","وضعیت ارتباط","مقدار فروش نرمال‌شده","بعد مقدار","واحد پایه","منبع استخراج مقدار","اطمینان مقدار","ابهام تعداد بسته","قیمت به ازای واحد پایه","ارز نرمال‌شده","گروه مقایسه","تعداد همتای قابل مقایسه","مجاز برای مقایسه قیمت؟","علت منع مقایسه","دامنه قیمت نرمال‌شده"])
     for x in offer_rows:
-        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"],x["seller_format"],x["price_per_kg"],x["price_per_kg_currency"],x["relevance_score"],x["relevance_status"],x["quantity_value"],x["quantity_dimension"],x["quantity_base_unit"],x["quantity_evidence_source"],x["quantity_confidence"],x["pack_count_ambiguous"],x["normalized_price"],x["normalized_price_currency"],x["comparison_group"],x["comparison_peer_count"],x["comparison_eligible"],x["comparison_block_reasons"]])
-    style(offers); offers.auto_filter.ref=f"A1:AP{max(1,len(offer_rows)+1)}"
+        offers.append([x["product"],x["seller"],x["seller_id"],x["seller_city"],x["source"],x["record_type"],x["record_id"],x["url"],x["amount"],x["currency"],x["price_kind"],x["unit"],x["package"],x["availability"],x["shipping"],x["minimum"],x["delivery"],x["terms"],x["rating"],x["reviews"],x["seller_price_unreliable"],x["reported_offer_count"],x["observed"],x["observation_id"],x["issues"],x["seller_format"],x["price_per_kg"],x["price_per_kg_currency"],x["relevance_score"],x["relevance_status"],x["quantity_value"],x["quantity_dimension"],x["quantity_base_unit"],x["quantity_evidence_source"],x["quantity_confidence"],x["pack_count_ambiguous"],x["normalized_price"],x["normalized_price_currency"],x["comparison_group"],x["comparison_peer_count"],x["comparison_eligible"],x["comparison_block_reasons"],x["price_comparison_scope"]])
+    style(offers); offers.auto_filter.ref=f"A1:AQ{max(1,len(offer_rows)+1)}"
 
     setup(history,{"A":23,"B":22,"C":20,"D":13,"E":15,"F":12,"G":17,"H":21,"I":28,"J":34,"K":38})
     header(history,["محصول","فروشنده","شناسه فروشنده","منبع","قیمت خام","ارز","موجودی","زمان مشاهده","شناسه مشاهده","لینک منبع","هشدار"])
