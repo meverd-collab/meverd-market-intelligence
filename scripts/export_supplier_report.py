@@ -110,7 +110,10 @@ def _evidence_quality(row: dict) -> int:
     score += 15 if row.get("seller_id") else 0
     score += 15 if row.get("product") else 0
     score += 10 if row.get("observed") else 0
-    score += 15 if row.get("amount") is not None and row.get("currency") in ("IRT", "IRR") else 0
+    amount = row.get("amount")
+    valid_amount = isinstance(amount, (int, float)) and not isinstance(amount, bool) and amount >= 0
+    known_unit = row.get("unit") not in ("", "نامشخص", "unknown", "unknown_needs_manual_confirmation")
+    score += 15 if valid_amount and row.get("currency") in ("IRT", "IRR") and known_unit else 0
     score += 10 if row.get("availability") in ("available", "unavailable") else 0
     score += 5 if row.get("rating") or row.get("reviews") else 0
     score += 5 if row.get("shipping") or row.get("minimum") or row.get("delivery") or row.get("terms") else 0
