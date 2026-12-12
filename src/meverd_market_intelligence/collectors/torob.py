@@ -25,6 +25,10 @@ UUID_RE = re.compile(r"/p/([0-9a-fA-F-]{36})(?:/|$)")
 class TorobRequestError(RuntimeError):
     """Torob request failed or returned an invalid response."""
 
+    def __init__(self, message: str, *, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+
 
 def _product_id(card: dict[str, Any]) -> str | None:
     for key in ("random_key", "prk", "product_key"):
@@ -222,7 +226,14 @@ class TorobClient:
             with urlopen(request, timeout=self.timeout) as response:
                 raw = response.read(self.max_response_bytes + 1)
         except HTTPError as exc:
-            raise TorobRequestError(f"{label}: HTTP {exc.code}") from exc
+            # Preserve a short provider diagnostic and expose the status for safe circuit-breaking.
+            detail = ""
+            try:
+                detail = exc.read(1200).decode("utf-8", errors="replace").strip()
+            except OSError:
+                pass
+            suffix = f" ({detail[:500]})" if detail else ""
+            raise TorobRequestError(f"{label}: HTTP {exc.code}{suffix}", status_code=exc.code) from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise TorobRequestError(f"{label}: request failed: {exc}") from exc
         if len(raw) > self.max_response_bytes:
