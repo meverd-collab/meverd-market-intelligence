@@ -68,6 +68,13 @@ jobs:
             python scripts/export_supplier_report.py --input trial-output/report.json --output trial-output/supplier-ranking-report.xlsx
           fi
 
+      - name: Export multi-product statistical workbook
+        if: always() && inputs.confirm_live_probe == 'YES'
+        run: |
+          if [ -f trial-output/report.json ]; then
+            python scripts/analyze_market_report.py --input trial-output/report.json --output trial-output/market-statistics.xlsx --json-output trial-output/market-statistics.json
+          fi
+
       - name: Add trial summary
         if: always() && inputs.confirm_live_probe == 'YES'
         run: |
@@ -88,5 +95,7 @@ jobs:
             trial-output/report.json
             trial-output/summary.md
             trial-output/supplier-ranking-report.xlsx
+            trial-output/market-statistics.xlsx
+            trial-output/market-statistics.json
           if-no-files-found: warn
           retention-days: 7

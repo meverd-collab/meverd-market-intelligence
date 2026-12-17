@@ -45,6 +45,24 @@ The optional SQLite ledger is implemented with Python's standard library. See [d
 ## One-product live trial
 A manual-only, read-only trial runner is prepared for one product query across Torob, Digikala, and Basalam. It stores canonical observations in SQLite and exports a review report. It is not scheduled and requires an explicit YES confirmation before live requests. See [docs/PRODUCT_LIVE_TRIAL.md](docs/PRODUCT_LIVE_TRIAL.md). No live trial has been run yet.
 
+## Multi-product market statistics (offline)
+
+The statistical analyzer reads a saved report.json; it does not contact marketplaces. It can analyze multiple products in one file and creates a seven-sheet Persian Excel workbook plus a JSON summary:
+
+- Market summary, bulk statistics, packaged statistics, price outliers, seller comparison, incomplete data, and standardized observations.
+- Seller identities are scoped to their source platform. Name-only identities are flagged and are not counted as verified seller IDs.
+- Bulk and packaged offers remain separate. IRR and IRT remain separate; no implicit currency conversion is performed.
+- The latest observation per source seller and comparable product group is used as the independent seller price sample. All source rows remain in the standardized-data sheet.
+- Tukey 1.5×IQR outliers are flagged only when a group has at least four independent samples. Statistics are shown both with and without flagged outliers; no outlier is silently deleted.
+- Missing/ambiguous values are retained in the incomplete-data sheet with reasons.
+
+Local usage (requires the optional Excel dependency):
+
+    python -m pip install -e ".[reports]"
+    python scripts/analyze_market_report.py --input trial-output/report.json --output trial-output/market-statistics.xlsx
+
+The existing manual product-trial workflow also exports this statistical workbook after a confirmed live trial. This is a reporting step only; it does not enable scheduled or automatic collection. Run the analyzer on an existing JSON file locally to avoid any marketplace requests.
+
 ## Local setup
 Requires Python 3.11 or newer.
 
