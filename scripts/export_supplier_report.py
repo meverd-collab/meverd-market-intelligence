@@ -278,14 +278,17 @@ def collect_supplier_rows(observations, query="", profile=None):
     for item in observations:
         seller = item.get("seller")
         if not isinstance(seller, dict): continue
-        sid = seller.get("id") or seller.get("identifier") or seller.get("name")
+        source_seller_id = seller.get("id") or seller.get("identifier")
+        sid = source_seller_id or seller.get("name")
         if sid is None or not str(sid).strip(): continue
         product = item.get("product") if isinstance(item.get("product"), dict) else {}
         raw = item.get("raw") if isinstance(item.get("raw"), dict) else {}
         price = item.get("price") if isinstance(item.get("price"), dict) else {}
         row = {
             "product": _txt(product.get("title")), "seller_format": _sale_format(product, _txt(product.get("title"))), "seller": _txt(seller.get("name")),
-            "seller_id": str(sid).strip(), "seller_city": _txt(seller.get("city")),
+            "seller_id": str(sid).strip(),
+            "seller_identity_basis": "source_seller_id" if source_seller_id is not None and str(source_seller_id).strip() else "name_only_unverified",
+            "seller_city": _txt(seller.get("city")),
             "seller_price_unreliable": seller.get("price_unreliable"),
             "record_type": _txt(item.get("record_type")),
             "reported_offer_count": product.get("seller_offer_count_reported"),

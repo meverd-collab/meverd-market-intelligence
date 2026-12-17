@@ -39,6 +39,17 @@ The approved manual validation run [47983081770](https://github.com/meverd-colla
 - The workflow retains SQLite + JSON + Markdown outputs as a seven-day artifact; Actions runner disk itself is ephemeral.
 - Default proposed sample query: `ظرف غذای آلومینیومی یکبار مصرف`. No live query has been sent and no workflow has been run for this phase.
 
+## Phase 2.8 — multi-product statistical reporting (implemented in feature branch)
+- Adds an offline statistics engine that consumes the saved report.json and analyzes multiple product groups in one run.
+- Uses the existing evidence-gated normalized prices; no price is inferred when currency, quantity, unit, sale format, or price basis is unknown.
+- Seller identity is source-scoped. Stable source seller IDs are counted as verified; name-only identities are flagged separately.
+- Bulk and packaged offers are separate groups; IRR and IRT are never silently combined.
+- Price samples are deduplicated to the latest observation per source seller and comparable product group to avoid over-weighting repeat observations.
+- Reports min/max, mean, median, Q1/Q3, IQR, sample standard deviation, MAD, sample counts, and Tukey outliers (minimum four independent samples).
+- Produces statistics both with and without flagged outliers, plus incomplete-data and standardized-observation sheets. Outliers remain visible and are never silently deleted.
+- Adds a seven-sheet Persian Excel report and JSON summary; extends the existing manual product-trial workflow to export it when the live-trial confirmation input is YES.
+- This implementation does not execute a workflow, send marketplace requests, schedule collection, merge seller identities across sources, or perform commercial actions.
+
 ## Non-negotiable data and governance rules
 - Never fabricate prices, sales, demand, market share, costs, or margins.
 - Asking prices remain distinct from verified transaction prices.
@@ -57,4 +68,4 @@ The approved manual validation run [47983081770](https://github.com/meverd-colla
 - Verified demand, acquisition cost, logistics, tax, platform fees, and unit economics.
 
 ## Next action
-Review Phase 2.7 trial runner and tests, then obtain explicit approval before running its manual live workflow. Keep scheduled collection disabled.
+Validate Phase 2.8 with offline tests and an existing saved report.json. Keep live collection and scheduled execution disabled unless separately approved.
