@@ -165,7 +165,7 @@ def write_workbook(result: dict[str, Any], output_path: str | Path) -> None:
                           x.get("quantity_value"), x.get("quantity_dimension"), x.get("quantity_base_unit"),
                           x.get("normalized_price"), x.get("normalized_price_currency"), x.get("statistical_price"),
                           x.get("statistical_price_unit"), x.get("comparison_group"),
-                          "قابل تحلیل" if x.get("comparison_group") and x.get("statistical_price") is not None else "غیرقابل تحلیل",
+                          "قابل تحلیل" if x.get("statistical_sample_eligible") else "غیرقابل تحلیل",
                           x.get("comparison_block_reasons"), x.get("observation_id"), x.get("url")]
                          for x in result["standardized"]]
     add_table(standardized, standardized_headers, standardized_rows, {"A": 28, "Q": 45, "S": 40, "U": 55})

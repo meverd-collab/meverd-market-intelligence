@@ -121,6 +121,7 @@ class MarketStatisticsTests(unittest.TestCase):
         self.assertEqual(result["summary"]["statistical_groups"], 1)
         self.assertEqual(result["summary"]["outlier_samples"], 1)
         self.assertTrue(any("seller_record_or_identity_missing" in x["reasons"] for x in result["incomplete"]))
+        self.assertTrue(any(x.get("seller_identity_basis") == "missing" for x in result["standardized"]))
 
 
 if __name__ == "__main__":

@@ -132,6 +132,7 @@ def analyze_supplier_rows(rows: list[dict[str, Any]], observations: list[dict[st
         normalized = dict(row)
         normalized["statistical_price"] = base_price * multiplier if base_price is not None else None
         normalized["statistical_price_unit"] = display_unit
+        normalized["statistical_sample_eligible"] = _is_statistically_usable(row)
         standardized.append(normalized)
 
         blockers = _blockers(row)
@@ -169,8 +170,10 @@ def analyze_supplier_rows(rows: list[dict[str, Any]], observations: list[dict[st
         seller_id = seller.get("id") or seller.get("identifier")
         seller_name = seller.get("name")
         if not seller_id and not seller_name:
+            product = item.get("product") if isinstance(item.get("product"), dict) else {}
+            price = item.get("price") if isinstance(item.get("price"), dict) else {}
             incomplete.append({
-                "product": (item.get("product") or {}).get("title", "") if isinstance(item.get("product"), dict) else "",
+                "product": product.get("title", ""),
                 "source": item.get("source", ""),
                 "seller": "",
                 "seller_id": "",
@@ -178,6 +181,29 @@ def analyze_supplier_rows(rows: list[dict[str, Any]], observations: list[dict[st
                 "url": item.get("source_url", ""),
                 "sale_format": "",
                 "reasons": "seller_record_or_identity_missing",
+            })
+            standardized.append({
+                "product": product.get("title", ""),
+                "source": item.get("source", ""),
+                "seller": "",
+                "seller_id": "",
+                "seller_identity_basis": "missing",
+                "seller_format": "نامشخص",
+                "amount": price.get("amount"),
+                "currency": price.get("currency", "unknown"),
+                "price_kind": price.get("price_kind", "unknown"),
+                "quantity_value": None,
+                "quantity_dimension": None,
+                "quantity_base_unit": None,
+                "normalized_price": None,
+                "normalized_price_currency": None,
+                "statistical_price": None,
+                "statistical_price_unit": None,
+                "comparison_group": "",
+                "comparison_block_reasons": "seller_record_or_identity_missing",
+                "observation_id": item.get("observation_id", ""),
+                "url": item.get("source_url", ""),
+                "statistical_sample_eligible": False,
             })
 
     group_summaries: list[dict[str, Any]] = []
