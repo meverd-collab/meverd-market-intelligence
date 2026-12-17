@@ -39,7 +39,7 @@ The approved manual validation run [47983081770](https://github.com/meverd-colla
 - The workflow retains SQLite + JSON + Markdown outputs as a seven-day artifact; Actions runner disk itself is ephemeral.
 - Default proposed sample query: `ظرف غذای آلومینیومی یکبار مصرف`. No live query has been sent and no workflow has been run for this phase.
 
-## Phase 2.8 — multi-product statistical reporting (implemented in feature branch)
+## Phase 2.8 — multi-product statistical reporting (merged)
 - Adds an offline statistics engine that consumes the saved report.json and analyzes multiple product groups in one run.
 - Uses the existing evidence-gated normalized prices; no price is inferred when currency, quantity, unit, sale format, or price basis is unknown.
 - Seller identity is source-scoped. Stable source seller IDs are counted as verified; name-only identities are flagged separately.

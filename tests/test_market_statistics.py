@@ -123,6 +123,33 @@ class MarketStatisticsTests(unittest.TestCase):
         self.assertTrue(any("seller_record_or_identity_missing" in x["reasons"] for x in result["incomplete"]))
         self.assertTrue(any(x.get("seller_identity_basis") == "missing" for x in result["standardized"]))
 
+    def test_excel_workbook_contains_all_seven_sheets(self):
+        observations = []
+        for index, price in enumerate([100000, 110000]):
+            observations.append({
+                "observation_id": f"excel-{index}", "source": "torob",
+                "source_record_id": f"excel-product-{index}", "source_url": "https://example.test/offer",
+                "observed_at": f"2026-12-0{index+1}T10:00:00+00:00",
+                "product": {"title": "لواشک آلو 1 کیلو بسته‌بندی"},
+                "seller": {"id": f"excel-seller-{index}", "name": f"فروشگاه {index}", "price_unreliable": False},
+                "price": {"amount": price, "currency": "IRT", "price_kind": "asking"},
+                "availability": "available", "quality": {"issues": []}, "raw": {},
+            })
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "report.json"
+            output_path = Path(directory) / "market-statistics.xlsx"
+            input_path.write_text(json.dumps({"query": "لواشک", "observations": observations}, ensure_ascii=False), encoding="utf-8")
+            result, _ = MODULE.build_analysis(input_path)
+            MODULE.write_workbook(result, output_path)
+            from openpyxl import load_workbook
+            workbook = load_workbook(output_path, read_only=True, data_only=True)
+            self.assertEqual(workbook.sheetnames, [
+                "خلاصه بازار", "آمار فله", "آمار بسته‌بندی", "قیمت‌های پرت",
+                "مقایسه فروشندگان", "داده‌های ناقص", "داده‌های استانداردشده",
+            ])
+            self.assertEqual(workbook["آمار بسته‌بندی"].max_row, 3)
+            workbook.close()
+
 
 if __name__ == "__main__":
     unittest.main()
